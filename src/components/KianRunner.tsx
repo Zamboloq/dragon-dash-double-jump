@@ -7,18 +7,23 @@ import { GameAudio } from "@/game/audio";
 import {
   DIFFICULTY,
   H,
+  LEVEL_SCORE,
+  STAGES,
   W,
   createGame,
   goalProgress,
   jump,
+  nextLevel,
   update,
+  worldOf,
   type Difficulty,
   type GameState,
 } from "@/game/engine";
 import { draw } from "@/game/render";
 import { cn } from "@/lib/utils";
 
-type Screen = "menu" | "options" | "howto" | "ai" | "playing" | "paused" | "over" | "won";
+type Screen =
+  "menu" | "options" | "howto" | "ai" | "playing" | "paused" | "cleared" | "over" | "won";
 
 const STYLE_IDEAS = [
   "Relaxed, I just want to collect coins",
@@ -106,6 +111,7 @@ export function KianRunner() {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [aiError, setAiError] = useState("");
   const [inChallenge, setInChallenge] = useState(false);
+  const [clearedLevel, setClearedLevel] = useState<number | null>(null);
   const askAi = useServerFn(createChallenge);
   const generate = useMutation({
     mutationFn: (style: string) => askAi({ data: { playStyle: style } }),
@@ -275,6 +281,17 @@ export function KianRunner() {
     setScreen(backTo);
   };
 
+  const continueLevel = useCallback(() => {
+    const g = gameRef.current;
+    if (!g || screenRef.current !== "cleared") return;
+    nextLevel(g);
+    const a = audio();
+    a.transpose = worldOf(g.level) * 2;
+    a.play("levelUp");
+    setClearedLevel(null);
+    setScreen("playing");
+  }, [audio, setScreen]);
+
   const doJump = useCallback(() => {
     const g = gameRef.current;
     if (!g || screenRef.current !== "playing") return;
@@ -302,7 +319,13 @@ export function KianRunner() {
         if (screenRef.current === "playing") {
           for (const ev of update(g, dt)) {
             const a = audioRef.current;
-            if (ev === "win") {
+            if (ev === "levelClear") {
+              a?.stopMusic();
+              a?.play("win");
+              setClearedLevel(g.level);
+              screenRef.current = "cleared";
+              setScreenState("cleared");
+            } else if (ev === "win") {
               a?.stopMusic();
               a?.play("win");
               setResult({ score: g.score, coins: g.coins, newBest: false });
@@ -326,10 +349,11 @@ export function KianRunner() {
               screenRef.current = "over";
               setScreenState("over");
             } else {
-              if (ev === "levelUp" && a) a.transpose = g.level * 2;
               a?.play(ev);
             }
           }
+        } else if (screenRef.current === "cleared") {
+          g.time += dt; // keeps the celebration moving
         } else if (!inRunRef.current) {
           // Menu backdrop: let the world scroll gently.
           g.distance += 110 * dt;
@@ -366,6 +390,9 @@ export function KianRunner() {
       } else if (s === "paused" && (e.code === "KeyP" || e.code === "Escape")) {
         e.preventDefault();
         resume();
+      } else if (s === "cleared" && e.code === "Enter") {
+        e.preventDefault();
+        continueLevel();
       }
     };
     const onHide = () => {
@@ -377,12 +404,16 @@ export function KianRunner() {
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [doJump, pause, resume]);
+  }, [doJump, pause, resume, continueLevel]);
 
   useEffect(() => () => audioRef.current?.dispose(), []);
 
   const showHud =
-    screen === "playing" || screen === "paused" || screen === "over" || screen === "won";
+    screen === "playing" ||
+    screen === "paused" ||
+    screen === "cleared" ||
+    screen === "over" ||
+    screen === "won";
 
   return (
     <div className="relative aspect-video w-full touch-none overflow-hidden rounded-xl border-4 border-foreground bg-secondary shadow-block select-none">
@@ -526,7 +557,9 @@ export function KianRunner() {
             <li>🪙 Grab floating coins for +10 each.</li>
             <li>💗 The pink heart gem gives you one more life.</li>
             <li>💎 The blue gem makes you big for 8 seconds: smash everything!</li>
-            <li>🗺 Reach 600 and 1500 score to enter the desert and the frozen night.</li>
+            <li>
+              🚩 Every 10,000 points you finish a level and enter a new world in a new outfit.
+            </li>
             <li>⏸ P or Esc pauses the game.</li>
           </ul>
           <GameButton tone="primary" className="w-full" onClick={closePanel}>
@@ -622,6 +655,29 @@ export function KianRunner() {
             Back
           </GameButton>
         </Panel>
+      )}
+
+      {screen === "cleared" && clearedLevel !== null && (
+        <div className="absolute inset-0 flex items-center justify-end p-3 sm:p-6">
+          <div className="w-full max-w-xs rounded-xl border-4 border-foreground bg-card p-4 text-center text-card-foreground shadow-block">
+            <h2 className="font-display text-xs text-accent sm:text-sm">
+              Level {clearedLevel + 1} complete!
+            </h2>
+            <p className="mt-3 text-sm font-semibold">
+              You reached {((clearedLevel + 1) * LEVEL_SCORE).toLocaleString("en-US")} points in{" "}
+              {STAGES[worldOf(clearedLevel)]?.name}. Next stop:{" "}
+              {STAGES[worldOf(clearedLevel + 1)]?.name}.
+            </p>
+            <div className="mt-4 space-y-3">
+              <GameButton tone="primary" className="w-full" onClick={continueLevel}>
+                Next level
+              </GameButton>
+              <GameButton tone="plain" className="w-full" onClick={toMenu}>
+                Menu
+              </GameButton>
+            </div>
+          </div>
+        </div>
       )}
 
       {screen === "won" && (

@@ -9,6 +9,8 @@ import {
   HERO_H,
   HERO_X,
   createGame,
+  nextLevel,
+  worldOf,
   heroSize,
   jump,
   spawn,
@@ -81,15 +83,25 @@ describe("KIAN RUNNER rules", () => {
     expect(s.status).toBe("over");
   });
 
-  it("the next level starts at 600 score, and the third at 1500", () => {
+  it("a level is finished at 10000 score, and each next level needs 10000 more", () => {
     const s = quietGame();
+    s.distance = 99900;
+    expect(run(s, 5)).not.toContain("levelClear");
+    s.distance = 99990;
+    expect(run(s, 5)).toContain("levelClear");
+    expect(s.status).toBe("cleared");
     expect(s.level).toBe(0);
-    s.distance = 5990;
-    expect(run(s, 5)).toContain("levelUp");
+    expect(run(s, 5)).toEqual([]); // the run waits during the celebration
+
+    nextLevel(s);
+    expect(s.status).toBe("running");
     expect(s.level).toBe(1);
-    s.distance = 14990;
-    expect(run(s, 5)).toContain("levelUp");
+    expect(run(s, 5)).not.toContain("levelClear");
+    s.distance = 199990;
+    expect(run(s, 5)).toContain("levelClear");
+    nextLevel(s);
     expect(s.level).toBe(2);
+    expect(worldOf(3)).toBe(0); // after the last world they start over
   });
 
   it("allows one extra jump in the air", () => {

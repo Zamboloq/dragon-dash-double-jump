@@ -88,19 +88,19 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
   },
 };
 
-/** The worlds the hero runs through; each starts at a score. */
+/** Every level is finished after this many more points. */
+export const LEVEL_SCORE = 10000;
+
+/** The worlds the hero runs through, one per level; after the last they repeat. */
 export const STAGES = [
-  { name: "Sunny Meadow", from: 0 },
-  { name: "Desert Sunset", from: 600 },
-  { name: "Frozen Night", from: 1500 },
+  { name: "Sunny Meadow" },
+  { name: "Desert Sunset" },
+  { name: "Frozen Night" },
 ] as const;
 
-export function stageForScore(score: number) {
-  let stage = 0;
-  STAGES.forEach((st, i) => {
-    if (score >= st.from) stage = i;
-  });
-  return stage;
+/** Which world a level takes place in. */
+export function worldOf(level: number) {
+  return level % STAGES.length;
 }
 
 export type EntityKind = "cat" | "cactus" | "slime" | "coin" | "heartGem" | "growGem";
@@ -116,7 +116,7 @@ export type GameEvent =
   | "hit"
   | "gameOver"
   | "win"
-  | "levelUp";
+  | "levelClear";
 
 export interface Entity {
   id: number;
@@ -146,11 +146,11 @@ export interface GameState {
   /** Set in an AI challenge: reaching it wins the run. */
   goal: Goal | null;
   cats: number;
-  /** Index into STAGES. */
+  /** Levels finished so far; level 0 is the first. */
   level: number;
   /** Seconds left to show the level name on screen. */
   levelBanner: number;
-  status: "running" | "over" | "won";
+  status: "running" | "cleared" | "over" | "won";
   time: number;
   distance: number;
   speed: number;
@@ -205,6 +205,17 @@ export function createGame(
   };
 }
 
+/** Leaves the celebration and starts the next level, a little faster than the last. */
+export function nextLevel(s: GameState) {
+  if (s.status !== "cleared") return;
+  s.level += 1;
+  s.status = "running";
+  s.speed = Math.min(s.cfg.maxSpeed, s.cfg.startSpeed * (1 + 0.1 * s.level));
+  s.nextSpawn = s.speed * 1.5;
+  s.invuln = 1;
+  s.levelBanner = 2.5;
+}
+
 export function goalProgress(s: GameState) {
   if (!s.goal) return 0;
   return s.goal.kind === "score" ? s.score : s.goal.kind === "coins" ? s.coins : s.cats;
@@ -216,7 +227,7 @@ export function heroSize(s: GameState) {
 }
 
 /** Jump from the ground, or once more in the air. */
-export function jump(s: GameState): GameEvent | null {
+export function jump(s: GameState): "jump" | "doubleJump" | null {
   if (s.status !== "running") return null;
   const h = s.hero;
   if (h.onGround) {
@@ -469,15 +480,18 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
 
   s.score = Math.floor(s.distance / 10) + s.bonus;
   s.levelBanner = Math.max(0, s.levelBanner - dt);
-  const stage = stageForScore(s.score);
-  if (stage > s.level) {
-    s.level = stage;
-    s.levelBanner = 2.5;
-    events.push("levelUp");
-  }
   if (s.goal && s.status === "running" && goalProgress(s) >= s.goal.target) {
     s.status = "won";
     events.push("win");
+  }
+  // A level is finished every LEVEL_SCORE points: the run stops for the flag celebration.
+  if (s.status === "running" && s.score >= (s.level + 1) * LEVEL_SCORE) {
+    s.status = "cleared";
+    s.entities = [];
+    s.popups = [];
+    s.big = 0;
+    s.hero = { y: GROUND - HERO_H, vy: 0, onGround: true, jumps: 0 };
+    events.push("levelClear");
   }
   return events;
 }

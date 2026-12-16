@@ -1,16 +1,18 @@
 // Canvas artwork for KIAN RUNNER. Canvas cannot read Tailwind classes,
 // so the game art keeps its own palette here.
-import { GROUND, H, HERO_X, STAGES, W, heroSize, type Entity, type GameState } from "./engine";
+import {
+  GROUND,
+  H,
+  HERO_X,
+  STAGES,
+  W,
+  heroSize,
+  worldOf,
+  type Entity,
+  type GameState,
+} from "./engine";
 
 const INK = "#2a1b4a";
-
-const HERO_PALETTE: Record<string, string> = {
-  R: "#ff7a1a",
-  S: "#ffcf9e",
-  B: "#6a3df0",
-  K: "#2a1b4a",
-  Y: "#ffd83d",
-};
 
 const HERO_TOP = [
   "...RRRRR....",
@@ -32,10 +34,53 @@ const HERO_LEGS: Record<"a" | "b" | "jump", [string, string]> = {
   jump: ["BBB......BBB", "KK........KK"],
 };
 
-function sprite(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: number, px: number) {
+const withRows = (changes: Record<number, string>) => HERO_TOP.map((row, i) => changes[i] ?? row);
+
+/** The hero's outfit in each world, in the order of STAGES. */
+const COSTUMES: { palette: Record<string, string>; top: string[] }[] = [
+  // Meadow: orange cap and purple overalls
+  {
+    palette: { R: "#ff7a1a", S: "#ffcf9e", B: "#6a3df0", K: "#2a1b4a", Y: "#ffd83d" },
+    top: HERO_TOP,
+  },
+  // Desert: wide white sun hat, white shirt, teal shorts
+  {
+    palette: { R: "#ffffff", S: "#f2b98a", B: "#0fb5ae", K: "#2a1b4a", Y: "#ffd83d", H: "#e63946" },
+    top: withRows({ 0: "...RRRRRR...", 1: "RRRRRRRRRRRR", 2: "..HHHHHHHH.." }),
+  },
+  // Frozen night: red winter hat with white fur and a bobble, green scarf, warm blue trousers
+  {
+    palette: {
+      R: "#e63946",
+      S: "#ffcf9e",
+      B: "#1d4ed8",
+      K: "#2a1b4a",
+      Y: "#ffd83d",
+      W: "#ffffff",
+      G: "#22c55e",
+    },
+    top: withRows({
+      0: "...RRRRRWW..",
+      1: "..WWWWWWWWW.",
+      7: "..GGGGGGG...",
+      8: ".RRGGRRBRRR.",
+      10: "WWRBYBBYBRWW",
+      11: "WWWBBBBBBWWW",
+    }),
+  },
+];
+
+function sprite(
+  ctx: CanvasRenderingContext2D,
+  rows: string[],
+  palette: Record<string, string>,
+  x: number,
+  y: number,
+  px: number,
+) {
   rows.forEach((row, r) => {
     for (let c = 0; c < row.length; c++) {
-      const color = HERO_PALETTE[row.charAt(c)];
+      const color = palette[row.charAt(c)];
       if (!color) continue;
       ctx.fillStyle = color;
       ctx.fillRect(x + c * px, y + r * px, px, px);
@@ -155,7 +200,7 @@ const THEMES: Theme[] = [
 ];
 
 function themeFor(s: GameState): Theme {
-  return THEMES[Math.min(s.level, THEMES.length - 1)] ?? THEMES[0]!;
+  return THEMES[worldOf(s.level) % THEMES.length] ?? THEMES[0]!;
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) {
@@ -591,10 +636,106 @@ function drawCoin(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
   ellipse(ctx, cx, cy, 6 * spin, 8, false);
 }
 
+const CONFETTI = ["#ff5fa2", "#ffd83d", "#3ccf4e", "#22d3ee", "#a05cff", "#ff7a1a"];
+
+/** Level finished: the hero hops for joy holding a flag while confetti falls. */
+function drawCelebration(ctx: CanvasRenderingContext2D, s: GameState) {
+  const costume = COSTUMES[worldOf(s.level)] ?? COSTUMES[0]!;
+  const hop = Math.abs(Math.sin(s.time * 6)) * 30;
+  const y = GROUND - 56 - hop;
+  const x = HERO_X + 60; // step forward so he stands clear of the edge
+
+  for (let i = 0; i < 60; i++) {
+    const cx = (i * 97 + 13) % W;
+    const cy = (i * 53 + s.time * (90 + (i % 4) * 35)) % GROUND;
+    ctx.fillStyle = CONFETTI[i % CONFETTI.length] ?? "#ffffff";
+    ctx.save();
+    ctx.translate(cx + Math.sin(s.time * 3 + i) * 10, cy);
+    ctx.rotate(s.time * 4 + i);
+    ctx.fillRect(-4, -2, 8, 5);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = "rgba(42, 27, 74, 0.25)";
+  ellipse(ctx, x + 22, GROUND + 4, Math.max(8, 22 - hop / 3), 5, false);
+
+  // Flag in his raised hand
+  const poleX = x + 46;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.fillStyle = "#fff6d6";
+  ctx.fillRect(poleX - 2, y - 74, 5, 112);
+  ctx.strokeRect(poleX - 2, y - 74, 5, 112);
+  ctx.fillStyle = "#ffd83d";
+  circle(ctx, poleX, y - 78, 6);
+  const wave = Math.sin(s.time * 8) * 5;
+  ctx.fillStyle = "#3ccf4e";
+  ctx.lineJoin = "round";
+  poly(ctx, [
+    poleX + 3,
+    y - 70,
+    poleX + 50,
+    y - 62 + wave,
+    poleX + 46,
+    y - 44 + wave,
+    poleX + 3,
+    y - 36,
+  ]);
+  ctx.fillStyle = "#ffd83d";
+  poly(
+    ctx,
+    [
+      poleX + 22,
+      y - 62 + wave / 2,
+      poleX + 26,
+      y - 55 + wave / 2,
+      poleX + 33,
+      y - 53 + wave / 2,
+      poleX + 26,
+      y - 50 + wave / 2,
+      poleX + 22,
+      y - 43 + wave / 2,
+      poleX + 19,
+      y - 50 + wave / 2,
+      poleX + 12,
+      y - 53 + wave / 2,
+      poleX + 19,
+      y - 55 + wave / 2,
+    ],
+    false,
+  );
+
+  sprite(
+    ctx,
+    [...costume.top, ...(hop > 6 ? HERO_LEGS.jump : HERO_LEGS.a)],
+    costume.palette,
+    x - 2,
+    y,
+    4,
+  );
+  // A big smile
+  ctx.fillStyle = INK;
+  ctx.fillRect(x + 22, y + 22, 4, 4);
+  ctx.fillRect(x + 26, y + 26, 8, 3);
+  ctx.fillRect(x + 34, y + 22, 4, 4);
+
+  ctx.font = '18px "Press Start 2P", monospace';
+  ctx.textAlign = "center";
+  ctx.fillStyle = INK;
+  ctx.fillText("YAY!", x + 24, y - 92 + 2);
+  ctx.fillStyle = "#ffd83d";
+  ctx.fillText("YAY!", x + 22, y - 92);
+}
+
 function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
+  if (s.status === "cleared") {
+    drawCelebration(ctx, s);
+    return;
+  }
   if (s.invuln > 0 && s.status === "running" && Math.floor(s.time * 14) % 2 === 0) return;
   const h = s.hero;
   const size = heroSize(s);
+  const costume = COSTUMES[worldOf(s.level)] ?? COSTUMES[0]!;
   const legs = !h.onGround
     ? HERO_LEGS.jump
     : Math.floor(s.distance / 28) % 2 === 0
@@ -610,7 +751,7 @@ function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
     ctx.fillStyle = ending ? "rgba(255, 216, 61, 0.2)" : "rgba(255, 216, 61, 0.5)";
     ellipse(ctx, HERO_X + size.w / 2, h.y + size.h / 2, size.w * 0.75, size.h * 0.62, false);
   }
-  sprite(ctx, [...HERO_TOP, ...legs], HERO_X - 2 * size.k, h.y, 4 * size.k);
+  sprite(ctx, [...costume.top, ...legs], costume.palette, HERO_X - 2 * size.k, h.y, 4 * size.k);
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
@@ -641,7 +782,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
 
   // Level name when a new world starts
   if (s.levelBanner > 0) {
-    const stage = STAGES[s.level];
+    const stage = STAGES[worldOf(s.level)];
     ctx.globalAlpha = Math.min(1, s.levelBanner / 0.5);
     ctx.fillStyle = "rgba(42, 27, 74, 0.75)";
     ctx.fillRect(0, 170, W, 110);
