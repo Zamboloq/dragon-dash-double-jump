@@ -1,10 +1,15 @@
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { PLAY_STYLE_MAX, type Challenge } from "@/game/challenge";
+import { createChallenge } from "@/lib/challenge.functions";
 import { GameAudio } from "@/game/audio";
 import {
   DIFFICULTY,
   H,
   W,
   createGame,
+  goalProgress,
   jump,
   update,
   type Difficulty,
@@ -13,7 +18,14 @@ import {
 import { draw } from "@/game/render";
 import { cn } from "@/lib/utils";
 
-type Screen = "menu" | "options" | "howto" | "playing" | "paused" | "over";
+type Screen = "menu" | "options" | "howto" | "ai" | "playing" | "paused" | "over" | "won";
+
+const STYLE_IDEAS = [
+  "Relaxed, I just want to collect coins",
+  "Fast and brutal, one mistake and I'm out",
+  "I love kicking flying cats",
+];
+const GOAL_WORD = { score: "score", coins: "coins", cats: "cats kicked" } as const;
 
 interface Settings {
   difficulty: Difficulty;
@@ -85,6 +97,31 @@ export function KianRunner() {
   const scoreEl = useRef<HTMLSpanElement>(null);
   const coinsEl = useRef<HTMLSpanElement>(null);
   const livesEl = useRef<HTMLSpanElement>(null);
+  const goalEl = useRef<HTMLSpanElement>(null);
+  const challengeRef = useRef<Challenge | null>(null);
+
+  const [playStyle, setPlayStyle] = useState("");
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [aiError, setAiError] = useState("");
+  const [inChallenge, setInChallenge] = useState(false);
+  const askAi = useServerFn(createChallenge);
+  const generate = useMutation({
+    mutationFn: (style: string) => askAi({ data: { playStyle: style } }),
+    onSuccess: (res) => {
+      if (res.ok) {
+        setChallenge(res.challenge);
+        setAiError("");
+        audioRef.current?.play("heart");
+      } else {
+        setAiError(res.error);
+        audioRef.current?.play("hit");
+      }
+    },
+    onError: () => {
+      setAiError("The challenge couldn't be created. Please try again.");
+      audioRef.current?.play("hit");
+    },
+  });
 
   const [screen, setScreenState] = useState<Screen>("menu");
   const [backTo, setBackTo] = useState<Screen>("menu");
@@ -146,8 +183,12 @@ export function KianRunner() {
     }
   };
 
-  const startGame = () => {
-    gameRef.current = createGame(settings.difficulty);
+  const startGame = (custom: Challenge | null = null) => {
+    challengeRef.current = custom;
+    setInChallenge(custom !== null);
+    gameRef.current = custom
+      ? createGame(settings.difficulty, Math.random, custom)
+      : createGame(settings.difficulty);
     inRunRef.current = true;
     const a = audio();
     a.play("start");
@@ -179,9 +220,11 @@ export function KianRunner() {
     setScreen("menu");
   };
 
-  const open = (target: "options" | "howto") => {
+  const open = (target: "options" | "howto" | "ai") => {
     const a = audio();
-    if (target === "options") {
+    if (target === "ai") {
+      a.play("menu");
+    } else if (target === "options") {
       a.play("menu");
       a.startMusic("menu");
     } else {
@@ -225,10 +268,17 @@ export function KianRunner() {
         if (screenRef.current === "playing") {
           for (const ev of update(g, dt)) {
             const a = audioRef.current;
-            if (ev === "gameOver") {
+            if (ev === "win") {
+              a?.stopMusic();
+              a?.play("win");
+              setResult({ score: g.score, coins: g.coins, newBest: false });
+              screenRef.current = "won";
+              setScreenState("won");
+            } else if (ev === "gameOver") {
               a?.stopMusic();
               a?.play("gameOver");
-              const newBest = g.score > bestRef.current;
+              // Best score counts only in the normal game, not in AI challenges.
+              const newBest = !challengeRef.current && g.score > bestRef.current;
               if (newBest) {
                 bestRef.current = g.score;
                 setBest(g.score);
@@ -255,6 +305,9 @@ export function KianRunner() {
         if (scoreEl.current) scoreEl.current.textContent = String(g.score);
         if (coinsEl.current) coinsEl.current.textContent = String(g.coins);
         if (livesEl.current) livesEl.current.textContent = "♥".repeat(g.lives) || "–";
+        if (goalEl.current && g.goal) {
+          goalEl.current.textContent = `${Math.min(goalProgress(g), g.goal.target)}/${g.goal.target} ${GOAL_WORD[g.goal.kind]}`;
+        }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -292,7 +345,8 @@ export function KianRunner() {
 
   useEffect(() => () => audioRef.current?.dispose(), []);
 
-  const showHud = screen === "playing" || screen === "paused" || screen === "over";
+  const showHud =
+    screen === "playing" || screen === "paused" || screen === "over" || screen === "won";
 
   return (
     <div className="relative aspect-video w-full touch-none overflow-hidden rounded-xl border-4 border-foreground bg-secondary shadow-block select-none">
@@ -332,6 +386,11 @@ export function KianRunner() {
               ♥
             </span>
           </div>
+          {inChallenge && (
+            <div className="rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5">
+              Goal <span ref={goalEl} data-testid="goal" className="text-secondary" />
+            </div>
+          )}
         </div>
         {screen === "playing" && (
           <GameButton
@@ -354,8 +413,11 @@ export function KianRunner() {
             {DIFFICULTY[settings.difficulty].label}
           </p>
           <div className="flex w-full max-w-xs flex-col gap-2 sm:gap-3">
-            <GameButton tone="primary" onClick={startGame} className="sm:py-4 sm:text-sm">
+            <GameButton tone="primary" onClick={() => startGame()} className="sm:py-4 sm:text-sm">
               Play
+            </GameButton>
+            <GameButton tone="accent" onClick={() => open("ai")}>
+              AI Challenge
             </GameButton>
             <GameButton tone="secondary" onClick={() => open("options")}>
               Options
@@ -430,6 +492,114 @@ export function KianRunner() {
         </Panel>
       )}
 
+      {screen === "ai" && (
+        <Panel title="AI Challenge">
+          {challenge && !generate.isPending ? (
+            <>
+              <div className="rounded-lg border-2 border-foreground bg-muted p-3">
+                <p className="font-display text-[10px] text-accent sm:text-xs">{challenge.name}</p>
+                <p className="mt-2 text-sm font-semibold">{challenge.tagline}</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Goal: {challenge.goal.target} {GOAL_WORD[challenge.goal.kind]} ·{" "}
+                  {challenge.config.lives} {challenge.config.lives === 1 ? "life" : "lives"} ·{" "}
+                  {challenge.config.startSpeed < 320
+                    ? "calm pace"
+                    : challenge.config.startSpeed < 450
+                      ? "brisk pace"
+                      : "furious pace"}
+                </p>
+              </div>
+              <GameButton tone="primary" className="w-full" onClick={() => startGame(challenge)}>
+                Play this challenge
+              </GameButton>
+              <GameButton
+                tone="secondary"
+                className="w-full"
+                onClick={() => {
+                  audio().play("click");
+                  setChallenge(null);
+                }}
+              >
+                Make another
+              </GameButton>
+            </>
+          ) : (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const style = playStyle.trim();
+                if (style.length < 3 || generate.isPending) return;
+                audio().play("click");
+                setAiError("");
+                generate.mutate(style);
+              }}
+            >
+              <label htmlFor="play-style" className="block text-sm font-bold">
+                How do you like to play?
+              </label>
+              <textarea
+                id="play-style"
+                rows={2}
+                maxLength={PLAY_STYLE_MAX}
+                value={playStyle}
+                onChange={(e) => setPlayStyle(e.target.value)}
+                disabled={generate.isPending}
+                placeholder="e.g. slow start, lots of cats to kick"
+                className="w-full resize-none rounded-lg border-4 border-foreground bg-background/40 p-2 text-sm font-semibold text-foreground select-text placeholder:text-muted-foreground focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              />
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {STYLE_IDEAS.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    disabled={generate.isPending}
+                    onClick={() => setPlayStyle(idea)}
+                    className="rounded-full border-2 border-foreground bg-muted px-2 py-1 text-xs font-bold hover:bg-primary"
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+              {aiError && (
+                <p role="alert" className="text-sm font-bold text-accent">
+                  {aiError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={generate.isPending || playStyle.trim().length < 3}
+                className="w-full rounded-lg border-4 border-foreground bg-accent px-4 py-3 font-display text-[10px] leading-none text-accent-foreground uppercase shadow-block disabled:opacity-60 sm:text-xs"
+              >
+                {generate.isPending ? "Building your challenge…" : "Create my challenge"}
+              </button>
+            </form>
+          )}
+          <GameButton tone="plain" className="w-full" onClick={closePanel}>
+            Back
+          </GameButton>
+        </Panel>
+      )}
+
+      {screen === "won" && (
+        <Panel title="Challenge complete!">
+          <p className="text-sm font-semibold">
+            You beat “{challengeRef.current?.name}” with a score of{" "}
+            <span data-testid="final-score">{result.score}</span> and {result.coins} coins.
+          </p>
+          <GameButton
+            tone="primary"
+            className="w-full"
+            onClick={() => startGame(challengeRef.current)}
+          >
+            Play it again
+          </GameButton>
+          <GameButton tone="plain" className="w-full" onClick={toMenu}>
+            Menu
+          </GameButton>
+        </Panel>
+      )}
+
       {screen === "paused" && (
         <Panel title="Paused">
           <GameButton tone="primary" className="w-full" onClick={resume}>
@@ -465,7 +635,11 @@ export function KianRunner() {
               <div className="mt-2 text-sm text-accent">{best}</div>
             </div>
           </div>
-          <GameButton tone="primary" className="w-full" onClick={startGame}>
+          <GameButton
+            tone="primary"
+            className="w-full"
+            onClick={() => startGame(challengeRef.current)}
+          >
             Play again
           </GameButton>
           <GameButton tone="plain" className="w-full" onClick={toMenu}>

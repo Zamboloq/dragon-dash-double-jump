@@ -10,6 +10,7 @@ export type Sfx =
   | "grow"
   | "shrink"
   | "menu"
+  | "win"
   | "hit"
   | "gameOver"
   | "click"
@@ -153,6 +154,12 @@ export class GameAudio {
         [72, 67, 62, 55].forEach((n, i) =>
           this.tone(out, "square", midi(n), t + i * 0.07, 0.1, 0.4),
         );
+        break;
+      case "win":
+        [72, 76, 79, 84, 79, 84, 88, 91].forEach((n, i) => {
+          this.tone(out, "square", midi(n), t + i * 0.11, 0.2, 0.5);
+          this.tone(out, "triangle", midi(n - 12), t + i * 0.11, 0.2, 0.7);
+        });
         break;
       case "menu":
         [67, 72, 76].forEach((n, i) =>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeChallenge } from "@/game/challenge";
 import {
   BIG_SCALE,
   BIG_TIME,
@@ -116,5 +117,35 @@ describe("KIAN RUNNER rules", () => {
     expect(events).toContain("shrink");
     expect(heroSize(s).h).toBe(HERO_H);
     expect(s.hero.y).toBe(GROUND - HERO_H);
+  });
+
+  it("an AI challenge is kept within playable limits", () => {
+    const c = normalizeChallenge({
+      name: "Chaos",
+      tagline: "x",
+      startSpeed: 5000,
+      maxSpeed: 10,
+      lives: 99,
+      flyingCatShare: 7,
+      goalKind: "cats",
+      goalTarget: 100000,
+    });
+    expect(c.config.startSpeed).toBe(600);
+    expect(c.config.maxSpeed).toBeGreaterThan(c.config.startSpeed);
+    expect(c.config.lives).toBe(5);
+    expect(c.config.catChance).toBe(0.9);
+    expect(c.goal).toEqual({ kind: "cats", target: 30 });
+    expect(normalizeChallenge(null).config.lives).toBe(2);
+  });
+
+  it("reaching the challenge goal wins the run", () => {
+    const c = normalizeChallenge({ goalKind: "cats", goalTarget: 3 });
+    const s = createGame("normal", () => 0.5, c);
+    s.nextSpawn = s.nextCoins = s.nextGem = Number.MAX_SAFE_INTEGER;
+    s.cats = 2;
+    expect(run(s, 2)).not.toContain("win");
+    s.cats = 3;
+    expect(run(s, 1)).toContain("win");
+    expect(s.status).toBe("won");
   });
 });

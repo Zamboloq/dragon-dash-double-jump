@@ -31,8 +31,26 @@ export interface DifficultyConfig {
   spawnMin: number;
   spawnMax: number;
   lives: number;
+  /** Share of obstacles that are flying cats (0 to 1). */
   catChance: number;
+  /** Share of ground obstacles that are cactuses rather than slimes (0 to 1). */
+  cactusShare: number;
+  /** Seconds between rows of coins: shortest and longest. */
+  coinGap: [number, number];
+  /** Seconds between gems: shortest and longest. */
+  gemGap: [number, number];
 }
+
+export interface Goal {
+  kind: "score" | "coins" | "cats";
+  target: number;
+}
+
+const SHARED = {
+  cactusShare: 0.55,
+  coinGap: [3, 6] as [number, number],
+  gemGap: [10, 18] as [number, number],
+};
 
 export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
   easy: {
@@ -44,6 +62,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMax: 2.4,
     lives: 3,
     catChance: 0.35,
+    ...SHARED,
   },
   normal: {
     label: "Normal",
@@ -54,6 +73,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMax: 1.9,
     lives: 2,
     catChance: 0.45,
+    ...SHARED,
   },
   hard: {
     label: "Hard",
@@ -64,6 +84,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMax: 1.5,
     lives: 1,
     catChance: 0.5,
+    ...SHARED,
   },
 };
 
@@ -78,7 +99,8 @@ export type GameEvent =
   | "grow"
   | "shrink"
   | "hit"
-  | "gameOver";
+  | "gameOver"
+  | "win";
 
 export interface Entity {
   id: number;
@@ -104,7 +126,11 @@ export interface Popup {
 
 export interface GameState {
   difficulty: Difficulty;
-  status: "running" | "over";
+  cfg: DifficultyConfig;
+  /** Set in an AI challenge: reaching it wins the run. */
+  goal: Goal | null;
+  cats: number;
+  status: "running" | "over" | "won";
   time: number;
   distance: number;
   speed: number;
@@ -125,10 +151,17 @@ export interface GameState {
   rng: () => number;
 }
 
-export function createGame(difficulty: Difficulty, rng: () => number = Math.random): GameState {
-  const cfg = DIFFICULTY[difficulty];
+export function createGame(
+  difficulty: Difficulty,
+  rng: () => number = Math.random,
+  custom?: { config: DifficultyConfig; goal?: Goal | null },
+): GameState {
+  const cfg = custom?.config ?? DIFFICULTY[difficulty];
   return {
     difficulty,
+    cfg,
+    goal: custom?.goal ?? null,
+    cats: 0,
     status: "running",
     time: 0,
     distance: 0,
@@ -148,6 +181,11 @@ export function createGame(difficulty: Difficulty, rng: () => number = Math.rand
     nextId: 1,
     rng,
   };
+}
+
+export function goalProgress(s: GameState) {
+  if (!s.goal) return 0;
+  return s.goal.kind === "score" ? s.score : s.goal.kind === "coins" ? s.coins : s.cats;
 }
 
 export function heroSize(s: GameState) {
@@ -220,12 +258,12 @@ export function spawn(
 const CAT_ALTITUDES = [24, 84, 150] as const;
 
 function spawnHazard(s: GameState) {
-  const cfg = DIFFICULTY[s.difficulty];
+  const cfg = s.cfg;
   const r = s.rng();
   if (r < cfg.catChance) {
     const altitude = CAT_ALTITUDES[Math.floor(s.rng() * CAT_ALTITUDES.length)] ?? 84;
     spawn(s, "cat", { altitude });
-  } else if (r < cfg.catChance + (1 - cfg.catChance) * 0.55) {
+  } else if (r < cfg.catChance + (1 - cfg.catChance) * cfg.cactusShare) {
     spawn(s, "cactus", { tall: s.rng() < 0.35 });
   } else {
     spawn(s, "slime");
@@ -267,7 +305,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   if (s.status !== "running") return [];
   const dt = Math.min(rawDt, 0.05);
   const events: GameEvent[] = [];
-  const cfg = DIFFICULTY[s.difficulty];
+  const cfg = s.cfg;
 
   s.time += dt;
   s.speed = Math.min(cfg.maxSpeed, s.speed + cfg.accel * dt);
@@ -304,12 +342,12 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   s.nextCoins -= dx;
   if (s.nextCoins <= 0) {
     spawnCoins(s);
-    s.nextCoins = (3 + s.rng() * 3) * s.speed;
+    s.nextCoins = (cfg.coinGap[0] + s.rng() * (cfg.coinGap[1] - cfg.coinGap[0])) * s.speed;
   }
   s.nextGem -= dx;
   if (s.nextGem <= 0) {
     spawnGem(s);
-    s.nextGem = (10 + s.rng() * 8) * s.speed;
+    s.nextGem = (cfg.gemGap[0] + s.rng() * (cfg.gemGap[1] - cfg.gemGap[0])) * s.speed;
   }
 
   for (const e of s.entities) {
@@ -371,6 +409,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
         hero.jumps = 1; // one more air jump after a kick
       }
       if (e.kind === "cat") {
+        s.cats += 1;
         s.coins += 1;
         s.bonus += CAT_SCORE;
         popup(s, e, `+${CAT_SCORE}`);
@@ -407,5 +446,9 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   s.popups = s.popups.filter((p) => p.t < 0.9);
 
   s.score = Math.floor(s.distance / 10) + s.bonus;
+  if (s.goal && s.status === "running" && goalProgress(s) >= s.goal.target) {
+    s.status = "won";
+    events.push("win");
+  }
   return events;
 }

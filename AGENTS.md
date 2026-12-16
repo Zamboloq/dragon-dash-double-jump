@@ -32,3 +32,4 @@ use the editor.
 ## Game code
 - Game rules live in `src/game/engine.ts` as pure functions with no canvas, audio or DOM; drawing is in `src/game/render.ts` and sound in `src/game/audio.ts`. Why: rules stay testable in `src/test/` without a browser.
 - Sounds are synthesised with Web Audio, not audio files. Why: nothing to download, and the audio context is only created from a user gesture.
+- AI challenges: the model call lives in `src/lib/challenge.functions.ts` (server function, AI Gateway SDK, streamed structured output); every value it returns passes through `normalizeChallenge` in `src/game/challenge.ts` before the game uses it. Why: the model's output is never trusted to be playable.
