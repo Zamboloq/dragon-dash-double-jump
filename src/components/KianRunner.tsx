@@ -150,6 +150,7 @@ export function KianRunner() {
       if (s === "playing") a.startMusic("game");
       else if (s === "menu" || s === "howto" || s === "ai") a.startMusic("title");
       else if (s === "options") a.startMusic("menu");
+      else if (s === "cleared") a.startMusic("party");
       else a.stopMusic();
     },
     [audio],
@@ -320,8 +321,10 @@ export function KianRunner() {
           for (const ev of update(g, dt)) {
             const a = audioRef.current;
             if (ev === "levelClear") {
+              // Happy fanfare, then a party tune for as long as the celebration lasts.
               a?.stopMusic();
-              a?.play("win");
+              a?.play("levelClear");
+              a?.startMusic("party", 1.9);
               setClearedLevel(g.level);
               screenRef.current = "cleared";
               setScreenState("cleared");

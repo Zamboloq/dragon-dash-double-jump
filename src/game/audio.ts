@@ -12,6 +12,7 @@ export type Sfx =
   | "menu"
   | "win"
   | "levelUp"
+  | "levelClear"
   | "hit"
   | "gameOver"
   | "click"
@@ -44,7 +45,15 @@ const TITLE_MELODY = [
 const TITLE_BASS = [48, 45, 41, 43];
 const TITLE_STEP = 0.2;
 
-export type Track = "game" | "menu" | "title";
+// A cheerful party tune for the end-of-level celebration.
+const PARTY_MELODY = [
+  72, 76, 79, 76, 84, 79, 76, 79, 77, 81, 84, 81, 89, 84, 81, 84, 72, 76, 79, 76, 84, 79, 76, 79,
+  79, 83, 86, 83, 91, 86, 83, 79,
+];
+const PARTY_BASS = [48, 53, 48, 55];
+const PARTY_STEP = 0.14;
+
+export type Track = "game" | "menu" | "title" | "party";
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
@@ -166,6 +175,25 @@ export class GameAudio {
           this.tone(out, "square", midi(n), t + i * 0.07, 0.1, 0.4),
         );
         break;
+      case "levelClear": {
+        // Victory fanfare: a quick climb, then three proud notes with harmony.
+        [60, 64, 67, 72, 76].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.09, 0.14, 0.5),
+        );
+        const big: [number, number, number][] = [
+          [79, 0.5, 0.28],
+          [77, 0.8, 0.14],
+          [79, 0.95, 0.14],
+          [84, 1.1, 0.7],
+        ];
+        for (const [n, at, dur] of big) {
+          this.tone(out, "square", midi(n), t + at, dur, 0.55);
+          this.tone(out, "square", midi(n - 5), t + at, dur, 0.35);
+          this.tone(out, "triangle", midi(n - 24), t + at, dur, 0.9);
+        }
+        this.noise(out, t + 1.1, 0.3, 0.3);
+        break;
+      }
       case "levelUp":
         [60, 64, 67, 72, 76, 79, 84].forEach((n, i) =>
           this.tone(out, "square", midi(n), t + i * 0.07, 0.16, 0.5),
@@ -228,6 +256,26 @@ export class GameAudio {
       this.nextTime += MENU_STEP;
       this.step += 1;
     }
+    while (this.track === "party" && this.nextTime < ctx.currentTime + 0.25) {
+      const i = this.step % PARTY_MELODY.length;
+      const note = PARTY_MELODY[i] ?? 72;
+      this.tone(out, "square", midi(note), this.nextTime, PARTY_STEP * 0.9, 0.45);
+      if (i % 2 === 0) {
+        const root = PARTY_BASS[Math.floor(i / 8)] ?? 48;
+        this.tone(
+          out,
+          "triangle",
+          midi(i % 4 === 0 ? root : root + 7),
+          this.nextTime,
+          PARTY_STEP * 1.6,
+          1,
+        );
+      } else {
+        this.noise(out, this.nextTime, 0.05, 0.25); // hand claps
+      }
+      this.nextTime += PARTY_STEP;
+      this.step += 1;
+    }
     while (this.track === "title" && this.nextTime < ctx.currentTime + 0.25) {
       const i = this.step % TITLE_MELODY.length;
       const note = TITLE_MELODY[i] ?? 0;
@@ -264,7 +312,8 @@ export class GameAudio {
     }
   }
 
-  startMusic(track: Track = "game") {
+  /** `delay` lets a jingle finish before the tune comes in. */
+  startMusic(track: Track = "game", delay = 0.05) {
     if (!this.musicOn) return;
     if (this.timer && this.track === track) return;
     this.stopMusic();
@@ -272,7 +321,7 @@ export class GameAudio {
     if (!ctx) return;
     this.track = track;
     this.step = 0;
-    this.nextTime = ctx.currentTime + 0.05;
+    this.nextTime = ctx.currentTime + delay;
     this.schedule();
     this.timer = setInterval(() => this.schedule(), 80);
   }
