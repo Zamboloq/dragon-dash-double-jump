@@ -4,7 +4,12 @@ export type Sfx =
   | "jump"
   | "doubleJump"
   | "stomp"
+  | "smash"
   | "coin"
+  | "heart"
+  | "grow"
+  | "shrink"
+  | "menu"
   | "hit"
   | "gameOver"
   | "click"
@@ -22,6 +27,15 @@ const MELODY = [
 const BASS = [48, 53, 55, 48, 45, 53, 55, 48];
 const STEP = 0.19;
 
+// A calm tune for the options menu.
+const MENU_MELODY = [
+  60, 64, 67, 72, 67, 64, 57, 60, 64, 69, 64, 60, 53, 57, 60, 65, 60, 57, 55, 59, 62, 67, 62, 59,
+];
+const MENU_BASS = [36, 33, 29, 31];
+const MENU_STEP = 0.24;
+
+export type Track = "game" | "menu";
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private sfxGain: GainNode | null = null;
@@ -29,6 +43,7 @@ export class GameAudio {
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextTime = 0;
   private step = 0;
+  private track: Track = "game";
   musicOn = true;
   sfxOn = true;
 
@@ -119,11 +134,46 @@ export class GameAudio {
         this.noise(out, t, 0.2, 0.5);
         this.tone(out, "sawtooth", 300, t, 0.35, 0.6, 60);
         break;
-      case "gameOver":
-        [72, 67, 64, 60, 55, 48].forEach((n, i) =>
-          this.tone(out, "square", midi(n), t + i * 0.14, 0.2, 0.5),
+      case "smash":
+        this.noise(out, t, 0.18, 0.7);
+        this.tone(out, "sawtooth", 220, t, 0.2, 0.6, 55);
+        this.tone(out, "square", midi(79), t + 0.08, 0.14, 0.4);
+        break;
+      case "heart":
+        [72, 76, 79, 84, 88].forEach((n, i) =>
+          this.tone(out, "triangle", midi(n), t + i * 0.08, 0.2, 0.8),
         );
         break;
+      case "grow":
+        [48, 55, 60, 52, 59, 64, 55, 62, 67, 72].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.055, 0.1, 0.45),
+        );
+        break;
+      case "shrink":
+        [72, 67, 62, 55].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.07, 0.1, 0.4),
+        );
+        break;
+      case "menu":
+        [67, 72, 76].forEach((n, i) =>
+          this.tone(out, "triangle", midi(n), t + i * 0.09, 0.22, 0.8),
+        );
+        break;
+      case "gameOver": {
+        // A long, sad falling tune with a low final chord.
+        this.noise(out, t, 0.25, 0.5);
+        this.tone(out, "sawtooth", 400, t, 0.4, 0.5, 70);
+        const tune = [76, 72, 69, 67, 64, 60, 57];
+        tune.forEach((n, i) => {
+          const at = t + 0.4 + i * 0.17;
+          this.tone(out, "square", midi(n), at, 0.24, 0.55);
+          this.tone(out, "triangle", midi(n - 12), at, 0.24, 0.7);
+        });
+        const end = t + 0.4 + tune.length * 0.17;
+        [45, 48, 52].forEach((n) => this.tone(out, "square", midi(n), end, 0.9, 0.4));
+        this.tone(out, "triangle", midi(33), end, 1.1, 0.9);
+        break;
+      }
       case "click":
         this.tone(out, "square", 660, t, 0.06, 0.35);
         break;
@@ -143,7 +193,18 @@ export class GameAudio {
     const ctx = this.ctx;
     const out = this.musicGain;
     if (!ctx || !out) return;
-    while (this.nextTime < ctx.currentTime + 0.25) {
+    while (this.track === "menu" && this.nextTime < ctx.currentTime + 0.25) {
+      const i = this.step % MENU_MELODY.length;
+      const note = MENU_MELODY[i] ?? 60;
+      this.tone(out, "triangle", midi(note), this.nextTime, MENU_STEP * 1.8, 0.9);
+      if (i % 6 === 0) {
+        const bass = MENU_BASS[Math.floor(i / 6)] ?? 36;
+        this.tone(out, "sine", midi(bass + 12), this.nextTime, MENU_STEP * 5.5, 1);
+      }
+      this.nextTime += MENU_STEP;
+      this.step += 1;
+    }
+    while (this.track === "game" && this.nextTime < ctx.currentTime + 0.25) {
       const i = this.step % MELODY.length;
       const note = MELODY[i] ?? 0;
       if (note) this.tone(out, "square", midi(note), this.nextTime, STEP * 0.9, 0.5);
@@ -159,10 +220,14 @@ export class GameAudio {
     }
   }
 
-  startMusic() {
-    if (!this.musicOn || this.timer) return;
+  startMusic(track: Track = "game") {
+    if (!this.musicOn) return;
+    if (this.timer && this.track === track) return;
+    this.stopMusic();
     const ctx = this.ensure();
     if (!ctx) return;
+    this.track = track;
+    this.step = 0;
     this.nextTime = ctx.currentTime + 0.05;
     this.schedule();
     this.timer = setInterval(() => this.schedule(), 80);

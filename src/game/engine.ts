@@ -13,8 +13,12 @@ const DOUBLE_JUMP_V = -780;
 const BOUNCE_V = -760;
 const INVULN_TIME = 1.5;
 
-export const DRAGON_SCORE = 100;
+export const CAT_SCORE = 100;
 export const SLIME_SCORE = 50;
+export const CACTUS_SCORE = 50;
+export const BIG_TIME = 8;
+export const BIG_SCALE = 1.5;
+export const MAX_LIVES = 5;
 export const COIN_SCORE = 10;
 
 export type Difficulty = "easy" | "normal" | "hard";
@@ -27,7 +31,7 @@ export interface DifficultyConfig {
   spawnMin: number;
   spawnMax: number;
   lives: number;
-  dragonChance: number;
+  catChance: number;
 }
 
 export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
@@ -39,7 +43,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMin: 1.5,
     spawnMax: 2.4,
     lives: 3,
-    dragonChance: 0.35,
+    catChance: 0.35,
   },
   normal: {
     label: "Normal",
@@ -49,7 +53,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMin: 1.1,
     spawnMax: 1.9,
     lives: 2,
-    dragonChance: 0.45,
+    catChance: 0.45,
   },
   hard: {
     label: "Hard",
@@ -59,12 +63,22 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     spawnMin: 0.9,
     spawnMax: 1.5,
     lives: 1,
-    dragonChance: 0.5,
+    catChance: 0.5,
   },
 };
 
-export type EntityKind = "dragon" | "pipe" | "slime" | "coin";
-export type GameEvent = "jump" | "doubleJump" | "stomp" | "coin" | "hit" | "gameOver";
+export type EntityKind = "cat" | "cactus" | "slime" | "coin" | "heartGem" | "growGem";
+export type GameEvent =
+  | "jump"
+  | "doubleJump"
+  | "stomp"
+  | "smash"
+  | "coin"
+  | "heart"
+  | "grow"
+  | "shrink"
+  | "hit"
+  | "gameOver";
 
 export interface Entity {
   id: number;
@@ -99,11 +113,14 @@ export interface GameState {
   coins: number;
   lives: number;
   invuln: number;
+  /** Seconds left of being big; 0 when normal size. */
+  big: number;
   hero: { y: number; vy: number; onGround: boolean; jumps: number };
   entities: Entity[];
   popups: Popup[];
   nextSpawn: number;
   nextCoins: number;
+  nextGem: number;
   nextId: number;
   rng: () => number;
 }
@@ -121,14 +138,21 @@ export function createGame(difficulty: Difficulty, rng: () => number = Math.rand
     coins: 0,
     lives: cfg.lives,
     invuln: 0,
+    big: 0,
     hero: { y: GROUND - HERO_H, vy: 0, onGround: true, jumps: 0 },
     entities: [],
     popups: [],
     nextSpawn: cfg.startSpeed * 1.5,
     nextCoins: cfg.startSpeed * 2.5,
+    nextGem: cfg.startSpeed * 8,
     nextId: 1,
     rng,
   };
+}
+
+export function heroSize(s: GameState) {
+  const k = s.big > 0 ? BIG_SCALE : 1;
+  return { w: HERO_W * k, h: HERO_H * k, k };
 }
 
 /** Jump from the ground, or once more in the air. */
@@ -159,13 +183,16 @@ export function spawn(
   let w = 28;
   let h = 28;
   let vx = 0;
-  if (kind === "dragon") {
+  if (kind === "cat") {
     w = 76;
     h = 48;
     vx = 60 + s.rng() * 100;
-  } else if (kind === "pipe") {
-    w = 56;
+  } else if (kind === "cactus") {
+    w = 52;
     h = opts.tall ? 92 : 64;
+  } else if (kind === "heartGem" || kind === "growGem") {
+    w = 32;
+    h = 32;
   } else if (kind === "slime") {
     w = 44;
     h = 40;
@@ -190,16 +217,16 @@ export function spawn(
   return e;
 }
 
-const DRAGON_ALTITUDES = [24, 84, 150] as const;
+const CAT_ALTITUDES = [24, 84, 150] as const;
 
 function spawnHazard(s: GameState) {
   const cfg = DIFFICULTY[s.difficulty];
   const r = s.rng();
-  if (r < cfg.dragonChance) {
-    const altitude = DRAGON_ALTITUDES[Math.floor(s.rng() * DRAGON_ALTITUDES.length)] ?? 84;
-    spawn(s, "dragon", { altitude });
-  } else if (r < cfg.dragonChance + (1 - cfg.dragonChance) * 0.55) {
-    spawn(s, "pipe", { tall: s.rng() < 0.35 });
+  if (r < cfg.catChance) {
+    const altitude = CAT_ALTITUDES[Math.floor(s.rng() * CAT_ALTITUDES.length)] ?? 84;
+    spawn(s, "cat", { altitude });
+  } else if (r < cfg.catChance + (1 - cfg.catChance) * 0.55) {
+    spawn(s, "cactus", { tall: s.rng() < 0.35 });
   } else {
     spawn(s, "slime");
   }
@@ -212,6 +239,11 @@ function spawnCoins(s: GameState) {
     const coin = spawn(s, "coin", { x: W + 40 + i * 44, altitude: 60 + arc });
     coin.phase = i * 0.5;
   }
+}
+
+function spawnGem(s: GameState) {
+  const wantsHeart = s.rng() < 0.5 && s.lives < MAX_LIVES;
+  spawn(s, wantsHeart ? "heartGem" : "growGem", { altitude: 70 + s.rng() * 90 });
 }
 
 function overlaps(
@@ -228,7 +260,7 @@ function overlaps(
 }
 
 function popup(s: GameState, e: Entity, text: string) {
-  s.popups.push({ x: e.x + e.w / 2, y: e.y, text, t: 0 });
+  s.popups.push({ x: Math.max(60, e.x + e.w / 2), y: Math.max(40, e.y), text, t: 0 });
 }
 
 export function update(s: GameState, rawDt: number): GameEvent[] {
@@ -245,10 +277,19 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
 
   // Hero physics
   const hero = s.hero;
+  if (s.big > 0) {
+    s.big = Math.max(0, s.big - dt);
+    if (s.big === 0) {
+      hero.y += HERO_H * (BIG_SCALE - 1); // keep the feet where they were
+      s.invuln = Math.max(s.invuln, 1); // a moment to get clear after shrinking
+      events.push("shrink");
+    }
+  }
   hero.vy += GRAVITY * dt;
   hero.y += hero.vy * dt;
-  if (hero.y >= GROUND - HERO_H) {
-    hero.y = GROUND - HERO_H;
+  const floorY = GROUND - heroSize(s).h;
+  if (hero.y >= floorY) {
+    hero.y = floorY;
     hero.vy = 0;
     hero.onGround = true;
     hero.jumps = 0;
@@ -265,9 +306,11 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     spawnCoins(s);
     s.nextCoins = (3 + s.rng() * 3) * s.speed;
   }
-
-  const hx = HERO_X + 8;
-  const hw = HERO_W - 16;
+  s.nextGem -= dx;
+  if (s.nextGem <= 0) {
+    spawnGem(s);
+    s.nextGem = (10 + s.rng() * 8) * s.speed;
+  }
 
   for (const e of s.entities) {
     e.x -= (s.speed + e.vx) * dt;
@@ -277,18 +320,34 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       e.y += e.vy * dt;
       continue;
     }
-    if (e.kind === "dragon") e.y = e.baseY + Math.sin(e.phase) * 14;
+    if (e.kind === "cat") e.y = e.baseY + Math.sin(e.phase) * 14;
 
+    const size = heroSize(s);
+    const hx = HERO_X + 8 * size.k;
+    const hw = size.w - 16 * size.k;
     const hy = hero.y + 4;
-    const hh = HERO_H - 6;
+    const hh = size.h - 6;
 
-    if (e.kind === "coin") {
+    if (e.kind === "coin" || e.kind === "heartGem" || e.kind === "growGem") {
       if (overlaps(hx, hy, hw, hh, e.x, e.y, e.w, e.h)) {
+        if (e.kind === "coin") {
+          s.coins += 1;
+          s.bonus += COIN_SCORE;
+          events.push("coin");
+        } else if (e.kind === "heartGem") {
+          // Heart gem: one more life.
+          s.lives = Math.min(MAX_LIVES, s.lives + 1);
+          popup(s, e, "+1 LIFE");
+          events.push("heart");
+        } else {
+          // Grow gem: the hero gets bigger for a while and smashes what he touches.
+          if (s.big <= 0) hero.y -= HERO_H * (BIG_SCALE - 1);
+          s.big = BIG_TIME;
+          popup(s, e, "BIG!");
+          events.push("grow");
+        }
         e.alive = false;
         e.y = H + 100; // collected: remove right away
-        s.coins += 1;
-        s.bonus += COIN_SCORE;
-        events.push("coin");
       }
       continue;
     }
@@ -298,24 +357,31 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       continue;
     }
 
-    // Landing on a dragon or a slime from above kicks it out of the sky.
-    const prevBottom = hero.y + HERO_H - hero.vy * dt;
+    // Landing on a flying cat or a slime from above kicks it out of the sky.
+    // While big, the hero smashes anything he touches, cactuses included.
+    const prevBottom = hero.y + size.h - hero.vy * dt;
     const fromAbove = hero.vy > 0 && prevBottom <= e.y + e.h * 0.55;
-    if (fromAbove && (e.kind === "dragon" || e.kind === "slime")) {
+    const stompable = e.kind === "cat" || e.kind === "slime";
+    if (s.big > 0 || (fromAbove && stompable)) {
       e.alive = false;
       e.vy = -260;
-      hero.vy = BOUNCE_V;
-      hero.onGround = false;
-      hero.jumps = 1; // one more air jump after a kick
-      if (e.kind === "dragon") {
+      if (fromAbove) {
+        hero.vy = BOUNCE_V;
+        hero.onGround = false;
+        hero.jumps = 1; // one more air jump after a kick
+      }
+      if (e.kind === "cat") {
         s.coins += 1;
-        s.bonus += DRAGON_SCORE;
-        popup(s, e, `+${DRAGON_SCORE}`);
-      } else {
+        s.bonus += CAT_SCORE;
+        popup(s, e, `+${CAT_SCORE}`);
+      } else if (e.kind === "slime") {
         s.bonus += SLIME_SCORE;
         popup(s, e, `+${SLIME_SCORE}`);
+      } else {
+        s.bonus += CACTUS_SCORE;
+        popup(s, e, `+${CACTUS_SCORE}`);
       }
-      events.push("stomp");
+      events.push(s.big > 0 ? "smash" : "stomp");
       continue;
     }
 

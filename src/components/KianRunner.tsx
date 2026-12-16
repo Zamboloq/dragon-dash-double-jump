@@ -129,7 +129,8 @@ export function KianRunner() {
     a.musicOn = settings.music;
     a.sfxOn = settings.sfx;
     if (!settings.music) a.stopMusic();
-    else if (screenRef.current === "playing") a.startMusic();
+    else if (screenRef.current === "playing") a.startMusic("game");
+    else if (screenRef.current === "options") a.startMusic("menu");
   }, [settings, audio]);
 
   const changeSettings = (patch: Partial<Settings>) => {
@@ -179,9 +180,22 @@ export function KianRunner() {
   };
 
   const open = (target: "options" | "howto") => {
-    audio().play("click");
+    const a = audio();
+    if (target === "options") {
+      a.play("menu");
+      a.startMusic("menu");
+    } else {
+      a.play("click");
+    }
     setBackTo(screenRef.current);
     setScreen(target);
+  };
+
+  const closePanel = () => {
+    const a = audio();
+    a.stopMusic(); // the options tune ends with the options
+    a.play("click");
+    setScreen(backTo);
   };
 
   const doJump = useCallback(() => {
@@ -393,14 +407,7 @@ export function KianRunner() {
               Sounds {settings.sfx ? "on" : "off"}
             </GameButton>
           </div>
-          <GameButton
-            tone="primary"
-            className="w-full"
-            onClick={() => {
-              audio().play("click");
-              setScreen(backTo);
-            }}
-          >
+          <GameButton tone="primary" className="w-full" onClick={closePanel}>
             Back
           </GameButton>
         </Panel>
@@ -410,19 +417,14 @@ export function KianRunner() {
         <Panel title="How to play">
           <ul className="space-y-2 text-left text-sm font-semibold">
             <li>🦘 Space, ↑ or tap to jump. Press again in the air for a second jump.</li>
-            <li>🐉 Land on a flying dragon to kick it: +1 coin and +100 score.</li>
-            <li>🍄 Land on purple blobs for +50. Jump over the green pipes.</li>
+            <li>🐱 Land on a flying cat to kick it: +1 coin and +100 score.</li>
+            <li>🌵 Jump over the cactuses. Land on purple blobs for +50.</li>
             <li>🪙 Grab floating coins for +10 each.</li>
+            <li>💗 The pink heart gem gives you one more life.</li>
+            <li>💎 The blue gem makes you big for 8 seconds: smash everything!</li>
             <li>⏸ P or Esc pauses the game.</li>
           </ul>
-          <GameButton
-            tone="primary"
-            className="w-full"
-            onClick={() => {
-              audio().play("click");
-              setScreen(backTo);
-            }}
-          >
+          <GameButton tone="primary" className="w-full" onClick={closePanel}>
             Back
           </GameButton>
         </Panel>

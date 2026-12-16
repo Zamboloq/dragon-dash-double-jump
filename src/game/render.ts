@@ -1,6 +1,6 @@
 // Canvas artwork for KIAN RUNNER. Canvas cannot read Tailwind classes,
 // so the game art keeps its own palette here.
-import { GROUND, H, HERO_H, HERO_X, W, type Entity, type GameState } from "./engine";
+import { GROUND, H, HERO_X, W, heroSize, type Entity, type GameState } from "./engine";
 
 const INK = "#2a1b4a";
 
@@ -157,14 +157,16 @@ function drawBackground(ctx: CanvasRenderingContext2D, s: GameState) {
   for (let x = -off; x < W + tile; x += tile) ctx.fillRect(x, GROUND + 12, 20, 6);
 }
 
-const DRAGON_COLORS: [string, string, string][] = [
-  ["#3ccf4e", "#fff3a0", "#ff8a1f"],
-  ["#a05cff", "#ffd1f3", "#ff4f8b"],
-  ["#ff5a3c", "#ffe27a", "#8a2be2"],
+const CAT_COLORS: [string, string, string, string][] = [
+  // fur, belly, wing, stripes
+  ["#ff9a2e", "#fff0d0", "#bdf3ff", "#c95a00"],
+  ["#9aa7c7", "#ffffff", "#ffd1f3", "#5f6c8f"],
+  ["#4a3a78", "#d9c8ff", "#ffe27a", "#2a1b4a"],
 ];
 
-function drawDragon(ctx: CanvasRenderingContext2D, e: Entity) {
-  const [body, belly, wing] = DRAGON_COLORS[e.variant % 3] ?? DRAGON_COLORS[0]!;
+/** A cat with wings, flying to the left. */
+function drawCat(ctx: CanvasRenderingContext2D, e: Entity) {
+  const [fur, belly, wing, stripe] = CAT_COLORS[e.variant % 3] ?? CAT_COLORS[0]!;
   ctx.save();
   ctx.translate(e.x, e.y);
   if (!e.alive) {
@@ -174,69 +176,234 @@ function drawDragon(ctx: CanvasRenderingContext2D, e: Entity) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
+  ctx.lineCap = "round";
   const flap = e.alive ? Math.sin(e.phase * 4) : 0.6;
 
   // Tail
-  ctx.fillStyle = body;
-  poly(ctx, [58, 22, 78, 14, 76, 30, 60, 36]);
-  ctx.fillStyle = wing;
-  poly(ctx, [74, 10, 84, 18, 74, 24]);
-  // Body
-  ctx.fillStyle = body;
-  ellipse(ctx, 44, 28, 24, 15);
+  const wag = e.alive ? Math.sin(e.phase * 2) * 4 : 0;
+  const tail = () => {
+    ctx.beginPath();
+    ctx.moveTo(60, 30);
+    ctx.quadraticCurveTo(76, 30, 72 + wag, 10);
+    ctx.stroke();
+  };
+  ctx.lineWidth = 10;
+  tail();
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 5;
+  tail();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+
+  // Paws
   ctx.fillStyle = belly;
-  ellipse(ctx, 42, 34, 16, 7, false);
-  // Feet
-  ctx.fillStyle = body;
-  poly(ctx, [36, 40, 44, 40, 40, 48]);
-  poly(ctx, [50, 40, 58, 40, 54, 47]);
+  ellipse(ctx, 34, 42, 6, 5);
+  ellipse(ctx, 54, 42, 6, 5);
+  // Body
+  ctx.fillStyle = fur;
+  ellipse(ctx, 44, 30, 22, 13);
+  ctx.fillStyle = belly;
+  ellipse(ctx, 42, 36, 14, 6, false);
+  ctx.strokeStyle = stripe;
+  ctx.beginPath();
+  ctx.moveTo(48, 19);
+  ctx.lineTo(49, 26);
+  ctx.moveTo(55, 20);
+  ctx.lineTo(56, 27);
+  ctx.moveTo(61, 23);
+  ctx.lineTo(61, 29);
+  ctx.stroke();
+  ctx.strokeStyle = INK;
+
   // Wing
   ctx.fillStyle = wing;
-  poly(ctx, [36, 20, 62, 20, 58, 20 - 28 * flap, 46, 20 - 10 * flap]);
-  // Horns and head
-  ctx.fillStyle = "#fff6d6";
-  poly(ctx, [18, 12, 22, 0, 26, 12]);
-  poly(ctx, [8, 13, 10, 3, 16, 12]);
-  ctx.fillStyle = body;
-  ellipse(ctx, 16, 22, 15, 12);
-  // Snout fire
+  poly(ctx, [34, 20, 60, 20, 66, 20 - 26 * flap, 54, 20 - 15 * flap, 46, 20 - 22 * flap]);
+
+  // Ears
+  ctx.fillStyle = fur;
+  poly(ctx, [5, 16, 6, 1, 16, 10]);
+  poly(ctx, [19, 10, 28, 0, 30, 16]);
+  ctx.fillStyle = "#ff8fb8";
+  poly(ctx, [8, 12, 8, 6, 13, 10], false);
+  poly(ctx, [22, 10, 26, 5, 27, 12], false);
+  // Head
+  ctx.fillStyle = fur;
+  ellipse(ctx, 17, 23, 14, 12);
+  ctx.fillStyle = belly;
+  ellipse(ctx, 15, 29, 7, 4, false);
+
+  // Eyes
   if (e.alive) {
-    ctx.fillStyle = "#ff8a1f";
-    poly(ctx, [2, 24, -10 - 4 * flap, 27, 2, 30], false);
-    ctx.fillStyle = "#ffe27a";
-    poly(ctx, [2, 25, -5, 27, 2, 29], false);
-  }
-  // Eye
-  ctx.fillStyle = "#ffffff";
-  ellipse(ctx, 12, 19, 5, 5);
-  ctx.fillStyle = INK;
-  if (e.alive) {
-    circle(ctx, 10.5, 19.5, 2.4);
+    ctx.fillStyle = "#c9ff4d";
+    ellipse(ctx, 10, 21, 3.5, 4.5, false);
+    ellipse(ctx, 22, 21, 3.5, 4.5, false);
+    ctx.fillStyle = INK;
+    ellipse(ctx, 10, 21, 1.2, 3.5, false);
+    ellipse(ctx, 22, 21, 1.2, 3.5, false);
   } else {
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(9, 16);
-    ctx.lineTo(15, 22);
-    ctx.moveTo(15, 16);
-    ctx.lineTo(9, 22);
+    for (const ex of [10, 22]) {
+      ctx.moveTo(ex - 3, 18);
+      ctx.lineTo(ex + 3, 24);
+      ctx.moveTo(ex + 3, 18);
+      ctx.lineTo(ex - 3, 24);
+    }
     ctx.stroke();
   }
+  // Nose and whiskers
+  ctx.fillStyle = "#ff5fa2";
+  poly(ctx, [13, 26, 18, 26, 15.5, 29], false);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(9, 28);
+  ctx.lineTo(-3, 26);
+  ctx.moveTo(9, 30);
+  ctx.lineTo(-3, 32);
+  ctx.moveTo(23, 28);
+  ctx.lineTo(34, 26);
+  ctx.moveTo(23, 30);
+  ctx.lineTo(34, 32);
+  ctx.stroke();
   ctx.restore();
 }
 
-function drawPipe(ctx: CanvasRenderingContext2D, e: Entity) {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawCactus(ctx: CanvasRenderingContext2D, e: Entity) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  if (!e.alive) {
+    ctx.translate(0, e.h);
+    ctx.scale(1, -1);
+  }
+  const w = e.w;
+  const h = e.h;
+  const mid = w / 2;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
-  ctx.fillStyle = "#17b03a";
-  ctx.fillRect(e.x + 5, e.y + 22, e.w - 10, e.h - 22);
-  ctx.strokeRect(e.x + 5, e.y + 22, e.w - 10, e.h - 22);
-  ctx.fillStyle = "#7df07a";
-  ctx.fillRect(e.x + 11, e.y + 24, 8, e.h - 26);
-  ctx.fillStyle = "#17b03a";
-  ctx.fillRect(e.x, e.y, e.w, 22);
-  ctx.strokeRect(e.x, e.y, e.w, 22);
-  ctx.fillStyle = "#7df07a";
-  ctx.fillRect(e.x + 6, e.y + 3, 8, 16);
+  ctx.fillStyle = "#2fbf4a";
+  // Arms
+  const ly = h * 0.52;
+  roundRect(ctx, 2, ly, mid, 12, 6);
+  roundRect(ctx, 2, ly - 20, 12, 32, 6);
+  const ry = h * 0.36;
+  roundRect(ctx, mid, ry, mid - 2, 12, 6);
+  roundRect(ctx, w - 14, ry - 18, 12, 30, 6);
+  // Trunk
+  roundRect(ctx, mid - 12, 0, 24, h + 6, 12);
+  ctx.fillStyle = "#8cf06a";
+  ctx.fillRect(mid - 7, 10, 5, h - 14);
+  ctx.fillRect(5, ly - 14, 3, 18);
+  ctx.fillRect(w - 11, ry - 12, 3, 16);
+  // Spikes
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let y = 14; y < h - 6; y += 14) {
+    ctx.moveTo(mid + 4, y);
+    ctx.lineTo(mid + 8, y - 3);
+    ctx.moveTo(mid - 1, y + 6);
+    ctx.lineTo(mid + 3, y + 3);
+  }
+  ctx.stroke();
+  // Flower
+  ctx.fillStyle = "#ff5fa2";
+  circle(ctx, mid - 5, -2, 5);
+  circle(ctx, mid + 5, -2, 5);
+  circle(ctx, mid, -7, 5);
+  ctx.fillStyle = "#ffd83d";
+  circle(ctx, mid, -2, 3);
+  ctx.restore();
+}
+
+function drawGem(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
+  const heart = e.kind === "heartGem";
+  const x = e.x;
+  const y = e.y + Math.sin(time * 4 + e.id) * 4;
+  const w = e.w;
+  const h = e.h;
+  const cx = x + w / 2;
+  // Glow
+  ctx.fillStyle = heart ? "rgba(255, 95, 162, 0.35)" : "rgba(34, 211, 238, 0.35)";
+  circle(ctx, cx, y + h / 2, 24 + Math.sin(time * 6) * 3);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.fillStyle = heart ? "#ff3d7f" : "#22d3ee";
+  poly(ctx, [x + 7, y, x + w - 7, y, x + w, y + 11, cx, y + h, x, y + 11]);
+  ctx.fillStyle = heart ? "#ff9cc0" : "#a5f3fc";
+  poly(ctx, [x + 7, y, x + w - 7, y, x + w, y + 11, x, y + 11], false);
+  ctx.fillStyle = "#ffffff";
+  if (heart) {
+    circle(ctx, cx - 4, y + 12, 4.5);
+    circle(ctx, cx + 4, y + 12, 4.5);
+    poly(ctx, [cx - 8, y + 14, cx + 8, y + 14, cx, y + 24], false);
+  } else {
+    poly(
+      ctx,
+      [
+        cx,
+        y + 5,
+        cx + 8,
+        y + 14,
+        cx + 3,
+        y + 14,
+        cx + 3,
+        y + 23,
+        cx - 3,
+        y + 23,
+        cx - 3,
+        y + 14,
+        cx - 8,
+        y + 14,
+      ],
+      false,
+    );
+  }
+  // Sparkle
+  const tw = (Math.sin(time * 8 + e.id) + 1) / 2;
+  ctx.fillStyle = "#ffffff";
+  ctx.globalAlpha = tw;
+  poly(
+    ctx,
+    [
+      x + w + 2,
+      y - 8,
+      x + w + 4,
+      y - 3,
+      x + w + 9,
+      y - 1,
+      x + w + 4,
+      y + 1,
+      x + w + 2,
+      y + 6,
+      x + w,
+      y + 1,
+      x + w - 5,
+      y - 1,
+      x + w,
+      y - 3,
+    ],
+    false,
+  );
+  ctx.globalAlpha = 1;
 }
 
 function drawSlime(ctx: CanvasRenderingContext2D, e: Entity) {
@@ -294,16 +461,23 @@ function drawCoin(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
 function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
   if (s.invuln > 0 && s.status === "running" && Math.floor(s.time * 14) % 2 === 0) return;
   const h = s.hero;
+  const size = heroSize(s);
   const legs = !h.onGround
     ? HERO_LEGS.jump
     : Math.floor(s.distance / 28) % 2 === 0
       ? HERO_LEGS.a
       : HERO_LEGS.b;
   // Shadow
-  const lift = GROUND - HERO_H - h.y;
+  const lift = GROUND - size.h - h.y;
   ctx.fillStyle = "rgba(42, 27, 74, 0.25)";
-  ellipse(ctx, HERO_X + 22, GROUND + 4, Math.max(8, 22 - lift / 12), 5, false);
-  sprite(ctx, [...HERO_TOP, ...legs], HERO_X - 2, h.y, 4);
+  ellipse(ctx, HERO_X + size.w / 2, GROUND + 4, Math.max(8, size.w / 2 - lift / 12), 5, false);
+  if (s.big > 0) {
+    // Golden glow while big; it flickers when the power is about to end.
+    const ending = s.big < 2 && Math.floor(s.time * 10) % 2 === 0;
+    ctx.fillStyle = ending ? "rgba(255, 216, 61, 0.2)" : "rgba(255, 216, 61, 0.5)";
+    ellipse(ctx, HERO_X + size.w / 2, h.y + size.h / 2, size.w * 0.75, size.h * 0.62, false);
+  }
+  sprite(ctx, [...HERO_TOP, ...legs], HERO_X - 2 * size.k, h.y, 4 * size.k);
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
@@ -311,10 +485,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   drawBackground(ctx, s);
 
   for (const e of s.entities) {
-    if (e.kind === "pipe") drawPipe(ctx, e);
+    if (e.kind === "cactus") drawCactus(ctx, e);
     else if (e.kind === "slime") drawSlime(ctx, e);
     else if (e.kind === "coin") drawCoin(ctx, e, s.time);
-    else drawDragon(ctx, e);
+    else if (e.kind === "cat") drawCat(ctx, e);
+    else drawGem(ctx, e, s.time);
   }
 
   drawHero(ctx, s);
