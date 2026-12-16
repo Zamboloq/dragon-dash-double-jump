@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Game code
+- Game rules live in `src/game/engine.ts` as pure functions with no canvas, audio or DOM; drawing is in `src/game/render.ts` and sound in `src/game/audio.ts`. Why: rules stay testable in `src/test/` without a browser.
+- Sounds are synthesised with Web Audio, not audio files. Why: nothing to download, and the audio context is only created from a user gesture.

@@ -1,23 +1,38 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { KianRunner } from "@/components/KianRunner";
 
 // The home route ships no og:image, so serve-time hosting can inject the
 // project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "KIAN RUNNER — colorful endless runner with dragons" },
+      {
+        name: "description",
+        content:
+          "Run, jump and kick flying dragons out of the sky to earn coins in KIAN RUNNER, a colorful retro endless runner you play in your browser.",
+      },
+      { property: "og:title", content: "KIAN RUNNER — colorful endless runner with dragons" },
+      {
+        property: "og:description",
+        content: "Run, jump and kick flying dragons to earn coins. Free to play in your browser.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main className="bg-sky flex min-h-screen flex-col items-center justify-center gap-4 px-3 py-6">
+      <div className="w-full max-w-5xl">
+        <KianRunner />
+      </div>
+      <p className="max-w-xl text-center text-sm font-bold text-foreground">
+        Space, ↑ or tap to jump · jump again in the air · land on dragons to win coins · P to pause
+      </p>
+    </main>
   );
 }

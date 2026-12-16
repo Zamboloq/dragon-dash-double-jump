@@ -1,0 +1,187 @@
+// All sounds are synthesised in the browser, so there are no audio files to load.
+
+export type Sfx =
+  | "jump"
+  | "doubleJump"
+  | "stomp"
+  | "coin"
+  | "hit"
+  | "gameOver"
+  | "click"
+  | "start"
+  | "pause";
+
+const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+
+// 0 = rest. Eight bars of eighth notes.
+const MELODY = [
+  76, 79, 84, 79, 76, 79, 84, 0, 77, 81, 84, 81, 77, 81, 84, 0, 79, 83, 86, 83, 79, 83, 86, 88, 84,
+  0, 79, 0, 76, 79, 72, 0, 69, 72, 76, 81, 76, 72, 76, 0, 77, 0, 81, 0, 84, 81, 77, 0, 74, 79, 83,
+  86, 83, 79, 74, 0, 72, 76, 79, 84, 0, 0, 0, 0,
+];
+const BASS = [48, 53, 55, 48, 45, 53, 55, 48];
+const STEP = 0.19;
+
+export class GameAudio {
+  private ctx: AudioContext | null = null;
+  private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private nextTime = 0;
+  private step = 0;
+  musicOn = true;
+  sfxOn = true;
+
+  /** Must be called from a click or key press: browsers block sound before that. */
+  private ensure(): AudioContext | null {
+    if (typeof window === "undefined") return null;
+    if (!this.ctx) {
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return null;
+      this.ctx = new Ctor();
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = 0.35;
+      this.sfxGain.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.16;
+      this.musicGain.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    return this.ctx;
+  }
+
+  private tone(
+    out: GainNode,
+    type: OscillatorType,
+    freq: number,
+    start: number,
+    dur: number,
+    vol: number,
+    slideTo?: number,
+  ) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g).connect(out);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  private noise(out: GainNode, start: number, dur: number, vol: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(g).connect(out);
+    src.start(start);
+  }
+
+  play(name: Sfx) {
+    if (!this.sfxOn) return;
+    const ctx = this.ensure();
+    const out = this.sfxGain;
+    if (!ctx || !out) return;
+    const t = ctx.currentTime;
+    switch (name) {
+      case "jump":
+        this.tone(out, "square", 330, t, 0.18, 0.5, 760);
+        break;
+      case "doubleJump":
+        this.tone(out, "square", 520, t, 0.16, 0.5, 1100);
+        break;
+      case "stomp":
+        this.noise(out, t, 0.12, 0.6);
+        this.tone(out, "square", 420, t, 0.16, 0.6, 90);
+        this.tone(out, "square", midi(83), t + 0.1, 0.08, 0.5);
+        this.tone(out, "square", midi(88), t + 0.18, 0.22, 0.5);
+        break;
+      case "coin":
+        this.tone(out, "square", midi(83), t, 0.07, 0.45);
+        this.tone(out, "square", midi(88), t + 0.07, 0.25, 0.45);
+        break;
+      case "hit":
+        this.noise(out, t, 0.2, 0.5);
+        this.tone(out, "sawtooth", 300, t, 0.35, 0.6, 60);
+        break;
+      case "gameOver":
+        [72, 67, 64, 60, 55, 48].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.14, 0.2, 0.5),
+        );
+        break;
+      case "click":
+        this.tone(out, "square", 660, t, 0.06, 0.35);
+        break;
+      case "start":
+        [60, 64, 67, 72].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.07, 0.12, 0.45),
+        );
+        break;
+      case "pause":
+        this.tone(out, "triangle", 520, t, 0.1, 0.5);
+        this.tone(out, "triangle", 390, t + 0.1, 0.14, 0.5);
+        break;
+    }
+  }
+
+  private schedule() {
+    const ctx = this.ctx;
+    const out = this.musicGain;
+    if (!ctx || !out) return;
+    while (this.nextTime < ctx.currentTime + 0.25) {
+      const i = this.step % MELODY.length;
+      const note = MELODY[i] ?? 0;
+      if (note) this.tone(out, "square", midi(note), this.nextTime, STEP * 0.9, 0.5);
+      if (i % 2 === 0) {
+        const root = BASS[Math.floor(i / 8)] ?? 48;
+        const bass = i % 4 === 0 ? root : root + 7;
+        this.tone(out, "triangle", midi(bass), this.nextTime, STEP * 1.6, 0.9);
+      } else {
+        this.noise(out, this.nextTime, 0.04, 0.18);
+      }
+      this.nextTime += STEP;
+      this.step += 1;
+    }
+  }
+
+  startMusic() {
+    if (!this.musicOn || this.timer) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.nextTime = ctx.currentTime + 0.05;
+    this.schedule();
+    this.timer = setInterval(() => this.schedule(), 80);
+  }
+
+  stopMusic() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  get musicPlaying() {
+    return this.timer !== null;
+  }
+
+  dispose() {
+    this.stopMusic();
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+}
