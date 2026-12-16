@@ -11,6 +11,7 @@ export type Sfx =
   | "shrink"
   | "menu"
   | "win"
+  | "levelUp"
   | "hit"
   | "gameOver"
   | "click"
@@ -35,7 +36,15 @@ const MENU_MELODY = [
 const MENU_BASS = [36, 33, 29, 31];
 const MENU_STEP = 0.24;
 
-export type Track = "game" | "menu";
+// A bouncy tune for the main menu.
+const TITLE_MELODY = [
+  72, 0, 76, 79, 0, 76, 72, 0, 69, 0, 72, 76, 0, 72, 69, 0, 65, 0, 69, 72, 0, 69, 65, 0, 67, 0, 71,
+  74, 0, 71, 67, 0,
+];
+const TITLE_BASS = [48, 45, 41, 43];
+const TITLE_STEP = 0.2;
+
+export type Track = "game" | "menu" | "title";
 
 export class GameAudio {
   private ctx: AudioContext | null = null;
@@ -45,6 +54,8 @@ export class GameAudio {
   private nextTime = 0;
   private step = 0;
   private track: Track = "game";
+  /** Semitones added to the game tune; each level plays a little higher. */
+  transpose = 0;
   musicOn = true;
   sfxOn = true;
 
@@ -155,6 +166,12 @@ export class GameAudio {
           this.tone(out, "square", midi(n), t + i * 0.07, 0.1, 0.4),
         );
         break;
+      case "levelUp":
+        [60, 64, 67, 72, 76, 79, 84].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.07, 0.16, 0.5),
+        );
+        this.tone(out, "triangle", midi(48), t, 0.6, 0.8);
+        break;
       case "win":
         [72, 76, 79, 84, 79, 84, 88, 91].forEach((n, i) => {
           this.tone(out, "square", midi(n), t + i * 0.11, 0.2, 0.5);
@@ -211,14 +228,34 @@ export class GameAudio {
       this.nextTime += MENU_STEP;
       this.step += 1;
     }
+    while (this.track === "title" && this.nextTime < ctx.currentTime + 0.25) {
+      const i = this.step % TITLE_MELODY.length;
+      const note = TITLE_MELODY[i] ?? 0;
+      if (note) this.tone(out, "square", midi(note), this.nextTime, TITLE_STEP * 1.2, 0.35);
+      if (i % 4 === 0) {
+        const root = TITLE_BASS[Math.floor(i / 8)] ?? 48;
+        this.tone(
+          out,
+          "triangle",
+          midi(i % 8 === 0 ? root : root + 7),
+          this.nextTime,
+          TITLE_STEP * 3,
+          0.9,
+        );
+      }
+      this.nextTime += TITLE_STEP;
+      this.step += 1;
+    }
     while (this.track === "game" && this.nextTime < ctx.currentTime + 0.25) {
       const i = this.step % MELODY.length;
       const note = MELODY[i] ?? 0;
-      if (note) this.tone(out, "square", midi(note), this.nextTime, STEP * 0.9, 0.5);
+      if (note) {
+        this.tone(out, "square", midi(note + this.transpose), this.nextTime, STEP * 0.9, 0.5);
+      }
       if (i % 2 === 0) {
         const root = BASS[Math.floor(i / 8)] ?? 48;
         const bass = i % 4 === 0 ? root : root + 7;
-        this.tone(out, "triangle", midi(bass), this.nextTime, STEP * 1.6, 0.9);
+        this.tone(out, "triangle", midi(bass + this.transpose), this.nextTime, STEP * 1.6, 0.9);
       } else {
         this.noise(out, this.nextTime, 0.04, 0.18);
       }

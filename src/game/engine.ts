@@ -71,7 +71,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     accel: 7,
     spawnMin: 1.1,
     spawnMax: 1.9,
-    lives: 2,
+    lives: 3,
     catChance: 0.45,
     ...SHARED,
   },
@@ -82,11 +82,26 @@ export const DIFFICULTY: Record<Difficulty, DifficultyConfig> = {
     accel: 11,
     spawnMin: 0.9,
     spawnMax: 1.5,
-    lives: 1,
+    lives: 3,
     catChance: 0.5,
     ...SHARED,
   },
 };
+
+/** The worlds the hero runs through; each starts at a score. */
+export const STAGES = [
+  { name: "Sunny Meadow", from: 0 },
+  { name: "Desert Sunset", from: 600 },
+  { name: "Frozen Night", from: 1500 },
+] as const;
+
+export function stageForScore(score: number) {
+  let stage = 0;
+  STAGES.forEach((st, i) => {
+    if (score >= st.from) stage = i;
+  });
+  return stage;
+}
 
 export type EntityKind = "cat" | "cactus" | "slime" | "coin" | "heartGem" | "growGem";
 export type GameEvent =
@@ -100,7 +115,8 @@ export type GameEvent =
   | "shrink"
   | "hit"
   | "gameOver"
-  | "win";
+  | "win"
+  | "levelUp";
 
 export interface Entity {
   id: number;
@@ -130,6 +146,10 @@ export interface GameState {
   /** Set in an AI challenge: reaching it wins the run. */
   goal: Goal | null;
   cats: number;
+  /** Index into STAGES. */
+  level: number;
+  /** Seconds left to show the level name on screen. */
+  levelBanner: number;
   status: "running" | "over" | "won";
   time: number;
   distance: number;
@@ -162,6 +182,8 @@ export function createGame(
     cfg,
     goal: custom?.goal ?? null,
     cats: 0,
+    level: 0,
+    levelBanner: 0,
     status: "running",
     time: 0,
     distance: 0,
@@ -446,6 +468,13 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   s.popups = s.popups.filter((p) => p.t < 0.9);
 
   s.score = Math.floor(s.distance / 10) + s.bonus;
+  s.levelBanner = Math.max(0, s.levelBanner - dt);
+  const stage = stageForScore(s.score);
+  if (stage > s.level) {
+    s.level = stage;
+    s.levelBanner = 2.5;
+    events.push("levelUp");
+  }
   if (s.goal && s.status === "running" && goalProgress(s) >= s.goal.target) {
     s.status = "won";
     events.push("win");

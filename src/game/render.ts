@@ -1,6 +1,6 @@
 // Canvas artwork for KIAN RUNNER. Canvas cannot read Tailwind classes,
 // so the game art keeps its own palette here.
-import { GROUND, H, HERO_X, W, heroSize, type Entity, type GameState } from "./engine";
+import { GROUND, H, HERO_X, STAGES, W, heroSize, type Entity, type GameState } from "./engine";
 
 const INK = "#2a1b4a";
 
@@ -76,23 +76,116 @@ function poly(ctx: CanvasRenderingContext2D, pts: number[], stroke = true) {
   if (stroke) ctx.stroke();
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, s: GameState) {
+interface Theme {
+  sky: [string, string, string];
+  /** Sun or moon. */
+  orb: { x: number; y: number; r: number; glow: string; body: string };
+  stars: boolean;
+  cloud: string;
+  hills: "round" | "peak";
+  hillA: string;
+  hillB: string;
+  hillDot: string;
+  bush: string;
+  bushDot: string;
+  ground: string;
+  groundLine: string;
+  top: string;
+  topLight: string;
+  topDark: string;
+  cactus: [string, string];
+}
+
+// One look per entry in STAGES.
+const THEMES: Theme[] = [
+  {
+    sky: ["#3fa9ff", "#8fd6ff", "#ffe9b0"],
+    orb: { x: 820, y: 90, r: 42, glow: "#fff3a0", body: "#ffd83d" },
+    stars: false,
+    cloud: "#ffffff",
+    hills: "round",
+    hillA: "#5fd08a",
+    hillB: "#3fb872",
+    hillDot: "#2f9a5c",
+    bush: "#1f9d4d",
+    bushDot: "#ff5fa2",
+    ground: "#c8662a",
+    groundLine: "#7a3510",
+    top: "#3ccf4e",
+    topLight: "#8cf06a",
+    topDark: "#1f9d4d",
+    cactus: ["#2fbf4a", "#8cf06a"],
+  },
+  {
+    sky: ["#7a2f8f", "#ff6f61", "#ffd27a"],
+    orb: { x: 700, y: 300, r: 80, glow: "#ffb347", body: "#ff5e3a" },
+    stars: false,
+    cloud: "#ffc2a8",
+    hills: "round",
+    hillA: "#f0a23c",
+    hillB: "#d97a1e",
+    hillDot: "#b85c10",
+    bush: "#a8551a",
+    bushDot: "#ffe27a",
+    ground: "#c98a4b",
+    groundLine: "#8a5a26",
+    top: "#f6d98c",
+    topLight: "#fff2bf",
+    topDark: "#dcae5a",
+    cactus: ["#2fbf4a", "#8cf06a"],
+  },
+  {
+    sky: ["#0d1247", "#27348f", "#7a5fd6"],
+    orb: { x: 800, y: 100, r: 40, glow: "#aab4ff", body: "#f6f3ff" },
+    stars: true,
+    cloud: "#8f9be0",
+    hills: "peak",
+    hillA: "#cfe0ff",
+    hillB: "#9fb6f0",
+    hillDot: "#ffffff",
+    bush: "#56c7d8",
+    bushDot: "#ffffff",
+    ground: "#4a6fa5",
+    groundLine: "#263c6e",
+    top: "#eaf6ff",
+    topLight: "#ffffff",
+    topDark: "#b3d4ee",
+    cactus: ["#4fd0c0", "#d8fff8"],
+  },
+];
+
+function themeFor(s: GameState): Theme {
+  return THEMES[Math.min(s.level, THEMES.length - 1)] ?? THEMES[0]!;
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) {
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-  sky.addColorStop(0, "#3fa9ff");
-  sky.addColorStop(0.6, "#8fd6ff");
-  sky.addColorStop(1, "#ffe9b0");
+  sky.addColorStop(0, th.sky[0]);
+  sky.addColorStop(0.6, th.sky[1]);
+  sky.addColorStop(1, th.sky[2]);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
-  // Sun
-  ctx.fillStyle = "#fff3a0";
-  circle(ctx, 820, 90, 54);
-  ctx.fillStyle = "#ffd83d";
-  circle(ctx, 820, 90, 42);
+  if (th.stars) {
+    ctx.fillStyle = "#ffffff";
+    for (let i = 0; i < 40; i++) {
+      const sx = (i * 197 + 31) % W;
+      const sy = (i * 89 + 17) % (GROUND - 160);
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(s.time * 2 + i));
+      ctx.fillRect(sx, sy, i % 3 === 0 ? 4 : 3, i % 3 === 0 ? 4 : 3);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Sun or moon
+  ctx.fillStyle = th.orb.glow;
+  circle(ctx, th.orb.x, th.orb.y, th.orb.r * 1.28);
+  ctx.fillStyle = th.orb.body;
+  circle(ctx, th.orb.x, th.orb.y, th.orb.r);
 
   // Clouds
   const cloudOff = (s.distance * 0.15) % 420;
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = th.cloud;
   for (let i = -1; i < 4; i++) {
     const cx = i * 420 - cloudOff + 120;
     const cy = 70 + ((i + 4) % 3) * 38;
@@ -106,35 +199,75 @@ function drawBackground(ctx: CanvasRenderingContext2D, s: GameState) {
   const hillOff = (s.distance * 0.3) % 640;
   for (let i = -1; i < 3; i++) {
     const hx = i * 640 - hillOff;
-    ctx.fillStyle = "#5fd08a";
-    circle(ctx, hx + 180, GROUND + 40, 170);
-    ctx.fillStyle = "#3fb872";
-    circle(ctx, hx + 470, GROUND + 60, 150);
-    ctx.fillStyle = "#2f9a5c";
-    circle(ctx, hx + 150, GROUND - 60, 8);
-    circle(ctx, hx + 210, GROUND - 40, 8);
-    circle(ctx, hx + 470, GROUND - 30, 8);
+    if (th.hills === "peak") {
+      ctx.fillStyle = th.hillB;
+      poly(ctx, [hx + 300, GROUND, hx + 470, GROUND - 190, hx + 640, GROUND], false);
+      ctx.fillStyle = th.hillA;
+      poly(ctx, [hx, GROUND, hx + 180, GROUND - 240, hx + 380, GROUND], false);
+      ctx.fillStyle = th.hillDot;
+      poly(
+        ctx,
+        [
+          hx + 135,
+          GROUND - 180,
+          hx + 180,
+          GROUND - 240,
+          hx + 230,
+          GROUND - 180,
+          hx + 205,
+          GROUND - 195,
+          hx + 180,
+          GROUND - 175,
+          hx + 158,
+          GROUND - 195,
+        ],
+        false,
+      );
+      poly(
+        ctx,
+        [
+          hx + 434,
+          GROUND - 150,
+          hx + 470,
+          GROUND - 190,
+          hx + 506,
+          GROUND - 150,
+          hx + 470,
+          GROUND - 162,
+        ],
+        false,
+      );
+    } else {
+      ctx.fillStyle = th.hillA;
+      circle(ctx, hx + 180, GROUND + 40, 170);
+      ctx.fillStyle = th.hillB;
+      circle(ctx, hx + 470, GROUND + 60, 150);
+      ctx.fillStyle = th.hillDot;
+      circle(ctx, hx + 150, GROUND - 60, 8);
+      circle(ctx, hx + 210, GROUND - 40, 8);
+      circle(ctx, hx + 470, GROUND - 30, 8);
+    }
   }
 
   // Bushes
   const bushOff = (s.distance * 0.6) % 520;
   for (let i = -1; i < 3; i++) {
     const bx = i * 520 - bushOff + 300;
-    ctx.fillStyle = "#1f9d4d";
+    ctx.fillStyle = th.bush;
     circle(ctx, bx, GROUND, 24);
     circle(ctx, bx + 30, GROUND - 12, 30);
     circle(ctx, bx + 62, GROUND, 24);
-    ctx.fillStyle = "#ff5fa2";
+    ctx.fillStyle = th.bushDot;
     circle(ctx, bx + 14, GROUND - 14, 4);
     circle(ctx, bx + 46, GROUND - 22, 4);
   }
 
   // Ground: grass on top, bricks below
-  ctx.fillStyle = "#c8662a";
+  ctx.fillStyle = th.ground;
   ctx.fillRect(0, GROUND, W, H - GROUND);
   const tile = 40;
   const off = s.distance % tile;
-  ctx.strokeStyle = "#7a3510";
+  ctx.strokeStyle = th.groundLine;
   ctx.lineWidth = 3;
   for (let row = 0; row < 3; row++) {
     const y = GROUND + 16 + row * 28;
@@ -149,11 +282,11 @@ function drawBackground(ctx: CanvasRenderingContext2D, s: GameState) {
       ctx.stroke();
     }
   }
-  ctx.fillStyle = "#3ccf4e";
+  ctx.fillStyle = th.top;
   ctx.fillRect(0, GROUND, W, 16);
-  ctx.fillStyle = "#8cf06a";
+  ctx.fillStyle = th.topLight;
   ctx.fillRect(0, GROUND, W, 5);
-  ctx.fillStyle = "#1f9d4d";
+  ctx.fillStyle = th.topDark;
   for (let x = -off; x < W + tile; x += tile) ctx.fillRect(x, GROUND + 12, 20, 6);
 }
 
@@ -287,7 +420,7 @@ function roundRect(
   ctx.stroke();
 }
 
-function drawCactus(ctx: CanvasRenderingContext2D, e: Entity) {
+function drawCactus(ctx: CanvasRenderingContext2D, e: Entity, th: Theme) {
   ctx.save();
   ctx.translate(e.x, e.y);
   if (!e.alive) {
@@ -299,7 +432,7 @@ function drawCactus(ctx: CanvasRenderingContext2D, e: Entity) {
   const mid = w / 2;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
-  ctx.fillStyle = "#2fbf4a";
+  ctx.fillStyle = th.cactus[0];
   // Arms
   const ly = h * 0.52;
   roundRect(ctx, 2, ly, mid, 12, 6);
@@ -309,7 +442,7 @@ function drawCactus(ctx: CanvasRenderingContext2D, e: Entity) {
   roundRect(ctx, w - 14, ry - 18, 12, 30, 6);
   // Trunk
   roundRect(ctx, mid - 12, 0, 24, h + 6, 12);
-  ctx.fillStyle = "#8cf06a";
+  ctx.fillStyle = th.cactus[1];
   ctx.fillRect(mid - 7, 10, 5, h - 14);
   ctx.fillRect(5, ly - 14, 3, 18);
   ctx.fillRect(w - 11, ry - 12, 3, 16);
@@ -482,10 +615,11 @@ function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
 
 export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   ctx.imageSmoothingEnabled = false;
-  drawBackground(ctx, s);
+  const th = themeFor(s);
+  drawBackground(ctx, s, th);
 
   for (const e of s.entities) {
-    if (e.kind === "cactus") drawCactus(ctx, e);
+    if (e.kind === "cactus") drawCactus(ctx, e, th);
     else if (e.kind === "slime") drawSlime(ctx, e);
     else if (e.kind === "coin") drawCoin(ctx, e, s.time);
     else if (e.kind === "cat") drawCat(ctx, e);
@@ -504,4 +638,19 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
     ctx.fillText(p.text, p.x, p.y);
   }
   ctx.globalAlpha = 1;
+
+  // Level name when a new world starts
+  if (s.levelBanner > 0) {
+    const stage = STAGES[s.level];
+    ctx.globalAlpha = Math.min(1, s.levelBanner / 0.5);
+    ctx.fillStyle = "rgba(42, 27, 74, 0.75)";
+    ctx.fillRect(0, 170, W, 110);
+    ctx.font = '30px "Press Start 2P", monospace';
+    ctx.fillStyle = "#ffd83d";
+    ctx.fillText(`LEVEL ${s.level + 1}`, W / 2, 222);
+    ctx.font = '16px "Press Start 2P", monospace';
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText((stage?.name ?? "").toUpperCase(), W / 2, 258);
+    ctx.globalAlpha = 1;
+  }
 }

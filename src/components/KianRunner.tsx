@@ -39,9 +39,9 @@ const BEST_KEY = "kian-runner-best";
 const LEVELS: Difficulty[] = ["easy", "normal", "hard"];
 
 const LEVEL_HINT: Record<Difficulty, string> = {
-  easy: "Slow start, 3 lives",
-  normal: "Faster, 2 lives",
-  hard: "Very fast, 1 life",
+  easy: "Slow and relaxed",
+  normal: "A faster run",
+  hard: "Very fast, obstacles close together",
 };
 
 function GameButton({
@@ -98,6 +98,8 @@ export function KianRunner() {
   const coinsEl = useRef<HTMLSpanElement>(null);
   const livesEl = useRef<HTMLSpanElement>(null);
   const goalEl = useRef<HTMLSpanElement>(null);
+  const levelEl = useRef<HTMLSpanElement>(null);
+  const unlockedRef = useRef(false);
   const challengeRef = useRef<Challenge | null>(null);
 
   const [playStyle, setPlayStyle] = useState("");
@@ -129,15 +131,47 @@ export function KianRunner() {
   const [best, setBest] = useState(0);
   const [result, setResult] = useState({ score: 0, coins: 0, newBest: false });
 
-  const setScreen = useCallback((next: Screen) => {
-    screenRef.current = next;
-    setScreenState(next);
-  }, []);
-
   const audio = useCallback(() => {
     if (!audioRef.current) audioRef.current = new GameAudio();
     return audioRef.current;
   }, []);
+
+  // Each screen has its music: a tune for the menu, one for options, one for the run.
+  const syncMusic = useCallback(
+    (s: Screen) => {
+      if (!unlockedRef.current) return; // browsers allow sound only after a click or key
+      const a = audio();
+      if (s === "playing") a.startMusic("game");
+      else if (s === "menu" || s === "howto" || s === "ai") a.startMusic("title");
+      else if (s === "options") a.startMusic("menu");
+      else a.stopMusic();
+    },
+    [audio],
+  );
+
+  const setScreen = useCallback(
+    (next: Screen) => {
+      screenRef.current = next;
+      setScreenState(next);
+      syncMusic(next);
+    },
+    [syncMusic],
+  );
+
+  // Start the menu music on the player's first click, tap or key press.
+  useEffect(() => {
+    const unlock = () => {
+      if (unlockedRef.current) return;
+      unlockedRef.current = true;
+      syncMusic(screenRef.current);
+    };
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [syncMusic]);
 
   // Saved options and best score live on this device.
   useEffect(() => {
@@ -166,9 +200,8 @@ export function KianRunner() {
     a.musicOn = settings.music;
     a.sfxOn = settings.sfx;
     if (!settings.music) a.stopMusic();
-    else if (screenRef.current === "playing") a.startMusic("game");
-    else if (screenRef.current === "options") a.startMusic("menu");
-  }, [settings, audio]);
+    else syncMusic(screenRef.current);
+  }, [settings, audio, syncMusic]);
 
   const changeSettings = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
@@ -189,8 +222,10 @@ export function KianRunner() {
     gameRef.current = custom
       ? createGame(settings.difficulty, Math.random, custom)
       : createGame(settings.difficulty);
+    gameRef.current.levelBanner = 2;
     inRunRef.current = true;
     const a = audio();
+    a.transpose = 0;
     a.play("start");
     a.startMusic();
     setScreen("playing");
@@ -236,7 +271,6 @@ export function KianRunner() {
 
   const closePanel = () => {
     const a = audio();
-    a.stopMusic(); // the options tune ends with the options
     a.play("click");
     setScreen(backTo);
   };
@@ -292,6 +326,7 @@ export function KianRunner() {
               screenRef.current = "over";
               setScreenState("over");
             } else {
+              if (ev === "levelUp" && a) a.transpose = g.level * 2;
               a?.play(ev);
             }
           }
@@ -305,6 +340,7 @@ export function KianRunner() {
         if (scoreEl.current) scoreEl.current.textContent = String(g.score);
         if (coinsEl.current) coinsEl.current.textContent = String(g.coins);
         if (livesEl.current) livesEl.current.textContent = "♥".repeat(g.lives) || "–";
+        if (levelEl.current) levelEl.current.textContent = String(g.level + 1);
         if (goalEl.current && g.goal) {
           goalEl.current.textContent = `${Math.min(goalProgress(g), g.goal.target)}/${g.goal.target} ${GOAL_WORD[g.goal.kind]}`;
         }
@@ -384,6 +420,12 @@ export function KianRunner() {
             <span className="sr-only">Lives </span>
             <span ref={livesEl} data-testid="lives" className="text-accent">
               ♥
+            </span>
+          </div>
+          <div className="rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5">
+            Level{" "}
+            <span ref={levelEl} data-testid="level" className="text-primary">
+              1
             </span>
           </div>
           {inChallenge && (
@@ -484,6 +526,7 @@ export function KianRunner() {
             <li>🪙 Grab floating coins for +10 each.</li>
             <li>💗 The pink heart gem gives you one more life.</li>
             <li>💎 The blue gem makes you big for 8 seconds: smash everything!</li>
+            <li>🗺 Reach 600 and 1500 score to enter the desert and the frozen night.</li>
             <li>⏸ P or Esc pauses the game.</li>
           </ul>
           <GameButton tone="primary" className="w-full" onClick={closePanel}>

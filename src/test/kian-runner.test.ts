@@ -47,7 +47,7 @@ describe("KIAN RUNNER rules", () => {
     expect(cat.alive).toBe(false);
     expect(s.coins).toBe(1);
     expect(s.bonus).toBe(CAT_SCORE);
-    expect(s.lives).toBe(2);
+    expect(s.lives).toBe(3);
     expect(s.hero.vy).toBeLessThan(0);
   });
 
@@ -61,20 +61,35 @@ describe("KIAN RUNNER rules", () => {
     expect(cat.alive).toBe(true);
     expect(s.coins).toBe(0);
     expect(s.bonus).toBe(0);
-    expect(s.lives).toBe(1);
+    expect(s.lives).toBe(2);
   });
 
-  it("hard ends on the first hit, easy survives it", () => {
-    const hard = quietGame("hard");
-    spawn(hard, "cactus", { x: HERO_X });
-    expect(run(hard, 2)).toContain("gameOver");
-    expect(hard.status).toBe("over");
+  it("every level of difficulty starts with 3 hearts, and losing the last one ends the run", () => {
+    for (const d of ["easy", "normal", "hard"] as const) {
+      expect(createGame(d).lives).toBe(3);
+    }
+    const s = quietGame("hard");
+    spawn(s, "cactus", { x: HERO_X });
+    run(s, 2);
+    expect(s.status).toBe("running");
+    expect(s.lives).toBe(2);
 
-    const easy = quietGame("easy");
-    spawn(easy, "cactus", { x: HERO_X });
-    run(easy, 2);
-    expect(easy.status).toBe("running");
-    expect(easy.lives).toBe(2);
+    s.lives = 1;
+    s.invuln = 0;
+    spawn(s, "cactus", { x: HERO_X });
+    expect(run(s, 2)).toContain("gameOver");
+    expect(s.status).toBe("over");
+  });
+
+  it("the next level starts at 600 score, and the third at 1500", () => {
+    const s = quietGame();
+    expect(s.level).toBe(0);
+    s.distance = 5990;
+    expect(run(s, 5)).toContain("levelUp");
+    expect(s.level).toBe(1);
+    s.distance = 14990;
+    expect(run(s, 5)).toContain("levelUp");
+    expect(s.level).toBe(2);
   });
 
   it("allows one extra jump in the air", () => {
@@ -110,7 +125,7 @@ describe("KIAN RUNNER rules", () => {
     const cactus = spawn(s, "cactus", { x: HERO_X + 20 });
     expect(run(s, 3)).toContain("smash");
     expect(cactus.alive).toBe(false);
-    expect(s.lives).toBe(1);
+    expect(s.lives).toBe(3);
     expect(s.status).toBe("running");
 
     const events = run(s, Math.ceil(BIG_TIME * 60) + 5);
