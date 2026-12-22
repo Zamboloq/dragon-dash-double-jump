@@ -624,6 +624,52 @@ function drawSlime(ctx: CanvasRenderingContext2D, e: Entity) {
   ctx.restore();
 }
 
+const GARLIC_PALETTE = {
+  W: "#fff6e0",
+  P: "#d9b8f0",
+  G: "#3ccf4e",
+  K: INK,
+  R: "#e63946",
+};
+const GARLIC_BODY = [
+  "....GG....",
+  "...GG.....",
+  "...WWWW...",
+  "..WWWWWW..",
+  ".KKWWWWKK.",
+  "WWKKWWKKWW",
+  "WWRKWWKRWP",
+  "WWWWWWWWPP",
+  "WPWKKKKWPP",
+  ".PKWPWWKP.",
+];
+const GARLIC_FEET = ["..KK..KK..", ".KK....KK."];
+
+/** Angry smelly garlic, drawn on the same pixel grid as the hero. */
+function drawGarlic(ctx: CanvasRenderingContext2D, e: Entity) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  if (!e.alive) {
+    ctx.translate(0, e.h);
+    ctx.scale(1, -1);
+  } else {
+    // Smelly green puffs drifting up
+    for (let i = 0; i < 3; i++) {
+      const rise = (e.phase * 6 + i * 9) % 26;
+      ctx.globalAlpha = 0.7 * (1 - rise / 26);
+      ctx.fillStyle = "#9be15d";
+      const sway = Math.sin(e.phase * 2 + i * 2) * 4;
+      ctx.fillRect(6 + i * 12 + sway, -8 - rise, 4, 8);
+      ctx.fillRect(10 + i * 12 + sway, -14 - rise, 4, 6);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const grounded = e.y >= e.baseY;
+  const feet = !e.alive || !grounded ? 1 : Math.floor(e.phase * 2.5) % 2;
+  sprite(ctx, [...GARLIC_BODY, GARLIC_FEET[feet] ?? ""], GARLIC_PALETTE, 0, 0, 4);
+  ctx.restore();
+}
+
 function drawCoin(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
   const spin = Math.abs(Math.cos(time * 5 + e.phase));
   const cx = e.x + e.w / 2;
@@ -762,6 +808,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   for (const e of s.entities) {
     if (e.kind === "cactus") drawCactus(ctx, e, th);
     else if (e.kind === "slime") drawSlime(ctx, e);
+    else if (e.kind === "garlic") drawGarlic(ctx, e);
     else if (e.kind === "coin") drawCoin(ctx, e, s.time);
     else if (e.kind === "cat") drawCat(ctx, e);
     else drawGem(ctx, e, s.time);

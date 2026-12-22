@@ -20,6 +20,12 @@ export const BIG_TIME = 8;
 export const BIG_SCALE = 1.5;
 export const MAX_LIVES = 5;
 export const COIN_SCORE = 10;
+export const GARLIC_SCORE = 50;
+/** How close (in pixels ahead of the hero) a garlic starts to sprint at him. */
+export const GARLIC_SIGHT = 420;
+const GARLIC_WALK = 90;
+const GARLIC_DASH = 210;
+const GARLIC_JUMP_V = -560;
 
 export type Difficulty = "easy" | "normal" | "hard";
 
@@ -35,6 +41,8 @@ export interface DifficultyConfig {
   catChance: number;
   /** Share of ground obstacles that are cactuses rather than slimes (0 to 1). */
   cactusShare: number;
+  /** Share of ground obstacles that are a group of angry garlic (0 to 1). */
+  garlicShare: number;
   /** Seconds between rows of coins: shortest and longest. */
   coinGap: [number, number];
   /** Seconds between gems: shortest and longest. */
@@ -48,6 +56,7 @@ export interface Goal {
 
 const SHARED = {
   cactusShare: 0.55,
+  garlicShare: 0.25,
   coinGap: [3, 6] as [number, number],
   gemGap: [10, 18] as [number, number],
 };
@@ -103,12 +112,13 @@ export function worldOf(level: number) {
   return level % STAGES.length;
 }
 
-export type EntityKind = "cat" | "cactus" | "slime" | "coin" | "heartGem" | "growGem";
+export type EntityKind = "cat" | "cactus" | "slime" | "garlic" | "coin" | "heartGem" | "growGem";
 export type GameEvent =
   | "jump"
   | "doubleJump"
   | "stomp"
   | "smash"
+  | "garlic"
   | "coin"
   | "heart"
   | "grow"
@@ -268,6 +278,10 @@ export function spawn(
     w = 44;
     h = 40;
     vx = 40;
+  } else if (kind === "garlic") {
+    w = 40;
+    h = 44;
+    vx = GARLIC_WALK;
   }
   const y = GROUND - altitude - h;
   const e: Entity = {
@@ -290,17 +304,30 @@ export function spawn(
 
 const CAT_ALTITUDES = [24, 84, 150] as const;
 
-function spawnHazard(s: GameState) {
+/** Angry garlic comes alone, in a pair or as three. */
+export function spawnGarlicGroup(s: GameState): Entity[] {
+  const n = 1 + Math.min(2, Math.floor(s.rng() * 3));
+  const group: Entity[] = [];
+  for (let i = 0; i < n; i++) group.push(spawn(s, "garlic", { x: W + 40 + i * 58 }));
+  return group;
+}
+
+/** Returns true when a garlic group came in, so it can be announced with a sound. */
+function spawnHazard(s: GameState): boolean {
   const cfg = s.cfg;
   const r = s.rng();
   if (r < cfg.catChance) {
     const altitude = CAT_ALTITUDES[Math.floor(s.rng() * CAT_ALTITUDES.length)] ?? 84;
     spawn(s, "cat", { altitude });
+  } else if (s.rng() < cfg.garlicShare) {
+    spawnGarlicGroup(s);
+    return true;
   } else if (r < cfg.catChance + (1 - cfg.catChance) * cfg.cactusShare) {
     spawn(s, "cactus", { tall: s.rng() < 0.35 });
   } else {
     spawn(s, "slime");
   }
+  return false;
 }
 
 function spawnCoins(s: GameState) {
@@ -369,7 +396,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   // Spawning
   s.nextSpawn -= dx;
   if (s.nextSpawn <= 0) {
-    spawnHazard(s);
+    if (spawnHazard(s)) events.push("garlic");
     s.nextSpawn = (cfg.spawnMin + s.rng() * (cfg.spawnMax - cfg.spawnMin)) * s.speed;
   }
   s.nextCoins -= dx;
@@ -392,6 +419,17 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       continue;
     }
     if (e.kind === "cat") e.y = e.baseY + Math.sin(e.phase) * 14;
+    if (e.kind === "garlic") {
+      // Garlic chases the hero: it sprints at him once it is close,
+      // and leaps after him when he tries to jump away.
+      const ahead = e.x - HERO_X;
+      e.vx = ahead > 0 && ahead < GARLIC_SIGHT ? GARLIC_DASH : GARLIC_WALK;
+      const grounded = e.y >= e.baseY;
+      if (grounded && !hero.onGround && ahead > 60 && ahead < 320) e.vy = GARLIC_JUMP_V;
+      else if (!grounded) e.vy += GRAVITY * dt;
+      e.y = Math.min(e.baseY, e.y + e.vy * dt);
+      if (e.y >= e.baseY && e.vy > 0) e.vy = 0;
+    }
 
     const size = heroSize(s);
     const hx = HERO_X + 8 * size.k;
@@ -429,6 +467,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     }
 
     // Landing on a flying cat or a slime from above kicks it out of the sky.
+    // Garlic hurts however the hero touches it.
     // While big, the hero smashes anything he touches, cactuses included.
     const prevBottom = hero.y + size.h - hero.vy * dt;
     const fromAbove = hero.vy > 0 && prevBottom <= e.y + e.h * 0.55;
@@ -449,6 +488,9 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       } else if (e.kind === "slime") {
         s.bonus += SLIME_SCORE;
         popup(s, e, `+${SLIME_SCORE}`);
+      } else if (e.kind === "garlic") {
+        s.bonus += GARLIC_SCORE;
+        popup(s, e, `+${GARLIC_SCORE}`);
       } else {
         s.bonus += CACTUS_SCORE;
         popup(s, e, `+${CACTUS_SCORE}`);

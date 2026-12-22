@@ -4,7 +4,7 @@
 - [ ] Speed pickup (12 seconds faster)
 - [ ] Level 4: Deep Sea (swimming, fish, jellyfish, coral)
 - [ ] Level 5: Dragon Castle (dragon fight, free the princess)
-- [ ] Angry garlic enemies in groups of 1 to 3
+- [x] Angry garlic enemies in groups of 1 to 3
 - [ ] K coins and K flags
 - [ ] Floors with coins and gems on them
 - [ ] Pixel-style flying cats

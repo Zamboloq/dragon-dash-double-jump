@@ -9,6 +9,7 @@ import {
   HERO_H,
   HERO_X,
   createGame,
+  spawnGarlicGroup,
   nextLevel,
   worldOf,
   heroSize,
@@ -102,6 +103,47 @@ describe("KIAN RUNNER rules", () => {
     nextLevel(s);
     expect(s.level).toBe(2);
     expect(worldOf(3)).toBe(0); // after the last world they start over
+  });
+
+  it("garlic comes in groups of one to three", () => {
+    const sizes = [0, 0.5, 0.99].map((r) => {
+      const s = createGame("normal", () => r);
+      return spawnGarlicGroup(s).length;
+    });
+    expect(sizes).toEqual([1, 2, 3]);
+  });
+
+  it("garlic chases the hero: it sprints when close and leaps after him when he jumps", () => {
+    const s = quietGame();
+    const far = spawn(s, "garlic", { x: HERO_X + 700 });
+    const near = spawn(s, "garlic", { x: HERO_X + 250 });
+    const farStart = far.x;
+    const nearStart = near.x;
+    run(s, 4);
+    expect(nearStart - near.x).toBeGreaterThan(farStart - far.x);
+    expect(near.y).toBe(near.baseY); // stays on the ground while the hero runs
+
+    jump(s);
+    run(s, 4);
+    expect(near.y).toBeLessThan(near.baseY);
+    expect(far.y).toBe(far.baseY);
+  });
+
+  it("garlic hurts on contact, even when the hero lands on it", () => {
+    const s = quietGame();
+    const garlic = spawn(s, "garlic", { x: HERO_X + 30 });
+    s.hero.onGround = false;
+    s.hero.jumps = 2;
+    s.hero.y = garlic.y - HERO_H - 4;
+    s.hero.vy = 300;
+
+    const events = run(s, 6);
+
+    expect(events).toContain("hit");
+    expect(events).not.toContain("stomp");
+    expect(garlic.alive).toBe(true);
+    expect(s.lives).toBe(2);
+    expect(s.bonus).toBe(0);
   });
 
   it("allows one extra jump in the air", () => {

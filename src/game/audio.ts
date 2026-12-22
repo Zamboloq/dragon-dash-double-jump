@@ -5,6 +5,7 @@ export type Sfx =
   | "doubleJump"
   | "stomp"
   | "smash"
+  | "garlic"
   | "coin"
   | "heart"
   | "grow"
@@ -159,6 +160,12 @@ export class GameAudio {
         this.noise(out, t, 0.18, 0.7);
         this.tone(out, "sawtooth", 220, t, 0.2, 0.6, 55);
         this.tone(out, "square", midi(79), t + 0.08, 0.14, 0.4);
+        break;
+      case "garlic":
+        // Angry grumbling when a garlic group charges in.
+        this.tone(out, "sawtooth", 150, t, 0.14, 0.45, 95);
+        this.tone(out, "sawtooth", 170, t + 0.15, 0.14, 0.45, 100);
+        this.tone(out, "sawtooth", 190, t + 0.3, 0.22, 0.5, 80);
         break;
       case "heart":
         [72, 76, 79, 84, 88].forEach((n, i) =>

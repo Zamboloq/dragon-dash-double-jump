@@ -557,6 +557,7 @@ export function KianRunner() {
             <li>🦘 Space, ↑ or tap to jump. Press again in the air for a second jump.</li>
             <li>🐱 Land on a flying cat to kick it: +1 coin and +100 score.</li>
             <li>🌵 Jump over the cactuses. Land on purple blobs for +50.</li>
+            <li>🧄 Angry garlic comes in groups of 1 to 3 and chases you: never touch it!</li>
             <li>🪙 Grab floating coins for +10 each.</li>
             <li>💗 The pink heart gem gives you one more life.</li>
             <li>💎 The blue gem makes you big for 8 seconds: smash everything!</li>

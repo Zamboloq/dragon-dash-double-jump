@@ -101,6 +101,7 @@ export function normalizeChallenge(raw: unknown): Challenge {
       lives: Math.round(clamp(r["lives"], 1, 5, 2)),
       catChance: clamp(r["flyingCatShare"], 0, 0.9, 0.45),
       cactusShare: clamp(r["cactusShare"], 0, 1, 0.55),
+      garlicShare: 0.25,
       coinGap: [coins * 0.7, coins * 1.3],
       gemGap: [gems * 0.75, gems * 1.25],
     },
