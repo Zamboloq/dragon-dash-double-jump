@@ -18,6 +18,8 @@ export const SLIME_SCORE = 50;
 export const CACTUS_SCORE = 50;
 export const BIG_TIME = 8;
 export const BIG_SCALE = 1.5;
+export const SPEED_TIME = 12;
+export const SPEED_MULTIPLIER = 1.5;
 export const MAX_LIVES = 5;
 export const COIN_SCORE = 10;
 export const GARLIC_SCORE = 50;
@@ -112,7 +114,15 @@ export function worldOf(level: number) {
   return level % STAGES.length;
 }
 
-export type EntityKind = "cat" | "cactus" | "slime" | "garlic" | "coin" | "heartGem" | "growGem";
+export type EntityKind =
+  | "cat"
+  | "cactus"
+  | "slime"
+  | "garlic"
+  | "coin"
+  | "heartGem"
+  | "growGem"
+  | "speedBolt";
 export type GameEvent =
   | "jump"
   | "doubleJump"
@@ -123,6 +133,8 @@ export type GameEvent =
   | "heart"
   | "grow"
   | "shrink"
+  | "speed"
+  | "speedEnd"
   | "hit"
   | "gameOver"
   | "win"
@@ -171,12 +183,15 @@ export interface GameState {
   invuln: number;
   /** Seconds left of being big; 0 when normal size. */
   big: number;
+  /** Seconds left of the lightning-bolt speed boost. */
+  speedBoost: number;
   hero: { y: number; vy: number; onGround: boolean; jumps: number };
   entities: Entity[];
   popups: Popup[];
   nextSpawn: number;
   nextCoins: number;
   nextGem: number;
+  nextSpeed: number;
   nextId: number;
   rng: () => number;
 }
@@ -204,12 +219,14 @@ export function createGame(
     lives: cfg.lives,
     invuln: 0,
     big: 0,
+    speedBoost: 0,
     hero: { y: GROUND - HERO_H, vy: 0, onGround: true, jumps: 0 },
     entities: [],
     popups: [],
     nextSpawn: cfg.startSpeed * 1.5,
     nextCoins: cfg.startSpeed * 2.5,
     nextGem: cfg.startSpeed * 8,
+    nextSpeed: cfg.startSpeed * 6,
     nextId: 1,
     rng,
   };
@@ -274,6 +291,9 @@ export function spawn(
   } else if (kind === "heartGem" || kind === "growGem") {
     w = 32;
     h = 32;
+  } else if (kind === "speedBolt") {
+    w = 32;
+    h = 44;
   } else if (kind === "slime") {
     w = 44;
     h = 40;
@@ -344,6 +364,10 @@ function spawnGem(s: GameState) {
   spawn(s, wantsHeart ? "heartGem" : "growGem", { altitude: 70 + s.rng() * 90 });
 }
 
+function spawnSpeedBolt(s: GameState) {
+  spawn(s, "speedBolt", { altitude: 60 + s.rng() * 70 });
+}
+
 function overlaps(
   ax: number,
   ay: number,
@@ -369,7 +393,13 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
 
   s.time += dt;
   s.speed = Math.min(cfg.maxSpeed, s.speed + cfg.accel * dt);
-  const dx = s.speed * dt;
+  if (s.speedBoost > 0) {
+    s.speedBoost = Math.max(0, s.speedBoost - dt);
+    if (s.speedBoost === 0) events.push("speedEnd");
+  }
+  // The hero stays at HERO_X, so a faster hero means a faster-scrolling world.
+  const pace = s.speed * (s.speedBoost > 0 ? SPEED_MULTIPLIER : 1);
+  const dx = pace * dt;
   s.distance += dx;
   s.invuln = Math.max(0, s.invuln - dt);
 
@@ -409,9 +439,14 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     spawnGem(s);
     s.nextGem = (cfg.gemGap[0] + s.rng() * (cfg.gemGap[1] - cfg.gemGap[0])) * s.speed;
   }
+  s.nextSpeed -= dx;
+  if (s.nextSpeed <= 0) {
+    spawnSpeedBolt(s);
+    s.nextSpeed = (14 + s.rng() * 8) * s.speed;
+  }
 
   for (const e of s.entities) {
-    e.x -= (s.speed + e.vx) * dt;
+    e.x -= (pace + e.vx) * dt;
     e.phase += dt * 3;
     if (!e.alive) {
       e.vy += GRAVITY * dt;
@@ -437,7 +472,12 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     const hy = hero.y + 4;
     const hh = size.h - 6;
 
-    if (e.kind === "coin" || e.kind === "heartGem" || e.kind === "growGem") {
+    if (
+      e.kind === "coin" ||
+      e.kind === "heartGem" ||
+      e.kind === "growGem" ||
+      e.kind === "speedBolt"
+    ) {
       if (overlaps(hx, hy, hw, hh, e.x, e.y, e.w, e.h)) {
         if (e.kind === "coin") {
           s.coins += 1;
@@ -448,12 +488,17 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
           s.lives = Math.min(MAX_LIVES, s.lives + 1);
           popup(s, e, "+1 LIFE");
           events.push("heart");
-        } else {
+        } else if (e.kind === "growGem") {
           // Grow gem: the hero gets bigger for a while and smashes what he touches.
           if (s.big <= 0) hero.y -= HERO_H * (BIG_SCALE - 1);
           s.big = BIG_TIME;
           popup(s, e, "BIG!");
           events.push("grow");
+        } else {
+          // Collecting another bolt restarts the full 12-second boost.
+          s.speedBoost = SPEED_TIME;
+          popup(s, e, "SPEED!");
+          events.push("speed");
         }
         e.alive = false;
         e.y = H + 100; // collected: remove right away
@@ -532,6 +577,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     s.entities = [];
     s.popups = [];
     s.big = 0;
+    s.speedBoost = 0;
     s.hero = { y: GROUND - HERO_H, vy: 0, onGround: true, jumps: 0 };
     events.push("levelClear");
   }

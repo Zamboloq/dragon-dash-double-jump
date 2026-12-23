@@ -104,6 +104,8 @@ export function KianRunner() {
   const livesEl = useRef<HTMLSpanElement>(null);
   const goalEl = useRef<HTMLSpanElement>(null);
   const levelEl = useRef<HTMLSpanElement>(null);
+  const speedEl = useRef<HTMLSpanElement>(null);
+  const speedBoxEl = useRef<HTMLDivElement>(null);
   const unlockedRef = useRef(false);
   const challengeRef = useRef<Challenge | null>(null);
 
@@ -368,6 +370,8 @@ export function KianRunner() {
         if (coinsEl.current) coinsEl.current.textContent = String(g.coins);
         if (livesEl.current) livesEl.current.textContent = "♥".repeat(g.lives) || "–";
         if (levelEl.current) levelEl.current.textContent = String(g.level + 1);
+        if (speedEl.current) speedEl.current.textContent = String(Math.ceil(g.speedBoost));
+        speedBoxEl.current?.classList.toggle("hidden", g.speedBoost <= 0);
         if (goalEl.current && g.goal) {
           goalEl.current.textContent = `${Math.min(goalProgress(g), g.goal.target)}/${g.goal.target} ${GOAL_WORD[g.goal.kind]}`;
         }
@@ -461,6 +465,14 @@ export function KianRunner() {
             <span ref={levelEl} data-testid="level" className="text-primary">
               1
             </span>
+          </div>
+          <div
+            ref={speedBoxEl}
+            data-testid="speed-boost"
+            aria-label="Speed boost seconds remaining"
+            className="hidden rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5"
+          >
+            ⚡ <span ref={speedEl} className="text-primary">12</span>s
           </div>
           {inChallenge && (
             <div className="rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5">
@@ -561,6 +573,7 @@ export function KianRunner() {
             <li>🪙 Grab floating coins for +10 each.</li>
             <li>💗 The pink heart gem gives you one more life.</li>
             <li>💎 The blue gem makes you big for 8 seconds: smash everything!</li>
+            <li>⚡ Grab a lightning bolt to run faster for 12 seconds.</li>
             <li>
               🚩 Every 10,000 points you finish a level and enter a new world in a new outfit.
             </li>

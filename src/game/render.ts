@@ -584,6 +584,33 @@ function drawGem(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
   ctx.globalAlpha = 1;
 }
 
+const SPEED_BOLT = [
+  "...KK...",
+  "..KYYK..",
+  "..KYYK..",
+  ".KYYYYK.",
+  "KYYYYYYK",
+  "...KYYK.",
+  "..KYYK..",
+  "..KYK...",
+  ".KYK....",
+  "KYYK....",
+  "KK......",
+];
+const SPEED_PALETTE = { K: INK, Y: "#f4ff00" };
+
+/** A bright pixel lightning bolt with a pulsing glow and tiny sparks. */
+function drawSpeedBolt(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
+  const y = e.y + Math.sin(time * 5 + e.id) * 5;
+  ctx.fillStyle = "rgba(244, 255, 0, 0.28)";
+  circle(ctx, e.x + e.w / 2, y + e.h / 2, 27 + Math.sin(time * 7) * 3);
+  sprite(ctx, SPEED_BOLT, SPEED_PALETTE, e.x, y, 4);
+  ctx.fillStyle = "#ffffff";
+  const sparkle = Math.floor(time * 8 + e.id) % 2;
+  ctx.fillRect(e.x - 7 + sparkle * 4, y + 7, 5, 5);
+  ctx.fillRect(e.x + e.w + 3 - sparkle * 4, y + 30, 4, 4);
+}
+
 function drawSlime(ctx: CanvasRenderingContext2D, e: Entity) {
   ctx.save();
   ctx.translate(e.x, e.y);
@@ -797,6 +824,16 @@ function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
     ctx.fillStyle = ending ? "rgba(255, 216, 61, 0.2)" : "rgba(255, 216, 61, 0.5)";
     ellipse(ctx, HERO_X + size.w / 2, h.y + size.h / 2, size.w * 0.75, size.h * 0.62, false);
   }
+  if (s.speedBoost > 0) {
+    // Electric speed streaks trail behind the hero until the boost runs out.
+    ctx.fillStyle = "#f4ff00";
+    for (let i = 0; i < 3; i++) {
+      const trailX = HERO_X - 24 - i * 25 - ((s.time * 150) % 18);
+      ctx.globalAlpha = 0.8 - i * 0.18;
+      ctx.fillRect(trailX, h.y + 12 + i * 14, 25 - i * 4, 5);
+    }
+    ctx.globalAlpha = 1;
+  }
   sprite(ctx, [...costume.top, ...legs], costume.palette, HERO_X - 2 * size.k, h.y, 4 * size.k);
 }
 
@@ -811,6 +848,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
     else if (e.kind === "garlic") drawGarlic(ctx, e);
     else if (e.kind === "coin") drawCoin(ctx, e, s.time);
     else if (e.kind === "cat") drawCat(ctx, e);
+    else if (e.kind === "speedBolt") drawSpeedBolt(ctx, e, s.time);
     else drawGem(ctx, e, s.time);
   }
 

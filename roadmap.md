@@ -1,7 +1,7 @@
 # Roadmap
 
 - [ ] Castle gate the hero walks into after "Next level"
-- [ ] Speed pickup (12 seconds faster)
+- [x] Lightning-bolt speed pickup (12 seconds faster)
 - [ ] Level 4: Deep Sea (swimming, fish, jellyfish, coral)
 - [ ] Level 5: Dragon Castle (dragon fight, free the princess)
 - [x] Angry garlic enemies in groups of 1 to 3

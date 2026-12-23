@@ -5,6 +5,7 @@ import {
   BIG_TIME,
   CAT_SCORE,
   MAX_LIVES,
+  SPEED_TIME,
   GROUND,
   HERO_H,
   HERO_X,
@@ -25,6 +26,7 @@ function quietGame(difficulty: Difficulty = "normal") {
   s.nextSpawn = Number.MAX_SAFE_INTEGER;
   s.nextCoins = Number.MAX_SAFE_INTEGER;
   s.nextGem = Number.MAX_SAFE_INTEGER;
+  s.nextSpeed = Number.MAX_SAFE_INTEGER;
   return s;
 }
 
@@ -186,6 +188,33 @@ describe("KIAN RUNNER rules", () => {
     expect(events).toContain("shrink");
     expect(heroSize(s).h).toBe(HERO_H);
     expect(s.hero.y).toBe(GROUND - HERO_H);
+  });
+
+  it("a lightning bolt makes the hero faster when he collects it", () => {
+    const normal = quietGame();
+    const boosted = quietGame();
+    spawn(boosted, "speedBolt", { x: HERO_X + 10, altitude: 10 });
+
+    expect(run(boosted, 2)).toContain("speed");
+    expect(boosted.speedBoost).toBeGreaterThan(SPEED_TIME - 0.1);
+    run(normal, 60);
+    run(boosted, 60);
+    const normalStart = normal.distance;
+    const boostedStart = boosted.distance;
+    run(normal, 60);
+    run(boosted, 60);
+
+    expect(boosted.distance - boostedStart).toBeGreaterThan((normal.distance - normalStart) * 1.4);
+  });
+
+  it("the lightning-bolt speed boost ends after exactly 12 seconds", () => {
+    const s = quietGame();
+    s.speedBoost = SPEED_TIME;
+
+    expect(run(s, SPEED_TIME * 60 - 1)).not.toContain("speedEnd");
+    expect(s.speedBoost).toBeGreaterThan(0);
+    expect(run(s, 1)).toContain("speedEnd");
+    expect(s.speedBoost).toBe(0);
   });
 
   it("an AI challenge is kept within playable limits", () => {

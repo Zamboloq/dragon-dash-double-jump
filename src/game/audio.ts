@@ -10,6 +10,8 @@ export type Sfx =
   | "heart"
   | "grow"
   | "shrink"
+  | "speed"
+  | "speedEnd"
   | "menu"
   | "win"
   | "levelUp"
@@ -180,6 +182,19 @@ export class GameAudio {
       case "shrink":
         [72, 67, 62, 55].forEach((n, i) =>
           this.tone(out, "square", midi(n), t + i * 0.07, 0.1, 0.4),
+        );
+        break;
+      case "speed":
+        // An electric zap followed by a fast rising charge.
+        this.noise(out, t, 0.08, 0.35);
+        [60, 67, 72, 79, 84].forEach((n, i) =>
+          this.tone(out, "square", midi(n), t + i * 0.045, 0.12, 0.45),
+        );
+        this.tone(out, "sawtooth", 180, t, 0.3, 0.25, 900);
+        break;
+      case "speedEnd":
+        [79, 72, 67].forEach((n, i) =>
+          this.tone(out, "triangle", midi(n), t + i * 0.07, 0.12, 0.35),
         );
         break;
       case "levelClear": {
