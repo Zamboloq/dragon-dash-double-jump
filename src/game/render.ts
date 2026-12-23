@@ -697,6 +697,61 @@ function drawGarlic(ctx: CanvasRenderingContext2D, e: Entity) {
   ctx.restore();
 }
 
+function drawPlatform(ctx: CanvasRenderingContext2D, e: Entity, th: Theme) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.fillStyle = th.ground;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.fillRect(0, 0, e.w, e.h);
+  ctx.strokeRect(0, 0, e.w, e.h);
+  ctx.fillStyle = th.top;
+  ctx.fillRect(0, 0, e.w, 7);
+  ctx.fillStyle = th.topLight;
+  ctx.fillRect(0, 0, e.w, 3);
+  ctx.strokeStyle = th.groundLine;
+  ctx.lineWidth = 2;
+  for (let x = 24; x < e.w; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 8);
+    ctx.lineTo(x, e.h);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** KIAN RUNNER pennants scroll along with the scenery in every world. */
+function drawWorldFlags(ctx: CanvasRenderingContext2D, s: GameState) {
+  const colors = [
+    ["#ff5fa2", "#ffd83d"],
+    ["#6a3df0", "#fff2bf"],
+    ["#22d3ee", "#ffffff"],
+  ][worldOf(s.level)] ?? ["#ff5fa2", "#ffd83d"];
+  const spacing = 560;
+  const off = (s.distance * 0.85) % spacing;
+  for (let i = -1; i < 3; i++) {
+    const x = i * spacing - off + 390;
+    const y = GROUND - 122;
+    const wave = Math.sin(s.time * 5 + i) * 4;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.fillStyle = "#fff6d6";
+    ctx.fillRect(x - 2, y, 5, 122);
+    ctx.strokeRect(x - 2, y, 5, 122);
+    ctx.fillStyle = "#ffd83d";
+    circle(ctx, x, y - 4, 5);
+    ctx.fillStyle = colors[0] ?? "#ff5fa2";
+    poly(ctx, [x + 3, y + 5, x + 65, y + 12 + wave, x + 52, y + 38, x + 3, y + 34]);
+    ctx.fillStyle = colors[1] ?? "#ffd83d";
+    ctx.font = '20px "Press Start 2P", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("K", x + 30, y + 22 + wave * 0.35);
+    ctx.restore();
+  }
+}
+
 function drawCoin(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
   const spin = Math.abs(Math.cos(time * 5 + e.phase));
   const cx = e.x + e.w / 2;
@@ -706,7 +761,16 @@ function drawCoin(ctx: CanvasRenderingContext2D, e: Entity, time: number) {
   ctx.fillStyle = "#ffc21a";
   ellipse(ctx, cx, cy, 13 * spin + 1, 13);
   ctx.fillStyle = "#fff3a0";
-  ellipse(ctx, cx, cy, 6 * spin, 8, false);
+  ellipse(ctx, cx, cy, 9 * spin, 10, false);
+  ctx.save();
+  ctx.translate(cx, cy + 1);
+  ctx.scale(Math.max(0.18, spin), 1);
+  ctx.fillStyle = "#7a3510";
+  ctx.font = '15px "Press Start 2P", monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("K", 0, 0);
+  ctx.restore();
 }
 
 const CONFETTI = ["#ff5fa2", "#ffd83d", "#3ccf4e", "#22d3ee", "#a05cff", "#ff7a1a"];
@@ -755,28 +819,10 @@ function drawCelebration(ctx: CanvasRenderingContext2D, s: GameState) {
     y - 36,
   ]);
   ctx.fillStyle = "#ffd83d";
-  poly(
-    ctx,
-    [
-      poleX + 22,
-      y - 62 + wave / 2,
-      poleX + 26,
-      y - 55 + wave / 2,
-      poleX + 33,
-      y - 53 + wave / 2,
-      poleX + 26,
-      y - 50 + wave / 2,
-      poleX + 22,
-      y - 43 + wave / 2,
-      poleX + 19,
-      y - 50 + wave / 2,
-      poleX + 12,
-      y - 53 + wave / 2,
-      poleX + 19,
-      y - 55 + wave / 2,
-    ],
-    false,
-  );
+  ctx.font = '20px "Press Start 2P", monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("K", poleX + 25, y - 53 + wave / 2);
 
   sprite(
     ctx,
@@ -841,9 +887,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   ctx.imageSmoothingEnabled = false;
   const th = themeFor(s);
   drawBackground(ctx, s, th);
+  drawWorldFlags(ctx, s);
 
   for (const e of s.entities) {
-    if (e.kind === "cactus") drawCactus(ctx, e, th);
+    if (e.kind === "platform") drawPlatform(ctx, e, th);
+    else if (e.kind === "cactus") drawCactus(ctx, e, th);
     else if (e.kind === "slime") drawSlime(ctx, e);
     else if (e.kind === "garlic") drawGarlic(ctx, e);
     else if (e.kind === "coin") drawCoin(ctx, e, s.time);

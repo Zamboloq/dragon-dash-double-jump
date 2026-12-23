@@ -11,6 +11,7 @@ import {
   HERO_X,
   createGame,
   spawnGarlicGroup,
+  spawnFloor,
   nextLevel,
   worldOf,
   heroSize,
@@ -27,6 +28,7 @@ function quietGame(difficulty: Difficulty = "normal") {
   s.nextCoins = Number.MAX_SAFE_INTEGER;
   s.nextGem = Number.MAX_SAFE_INTEGER;
   s.nextSpeed = Number.MAX_SAFE_INTEGER;
+  s.nextPlatform = Number.MAX_SAFE_INTEGER;
   return s;
 }
 
@@ -215,6 +217,37 @@ describe("KIAN RUNNER rules", () => {
     expect(s.speedBoost).toBeGreaterThan(0);
     expect(run(s, 1)).toContain("speedEnd");
     expect(s.speedBoost).toBe(0);
+  });
+
+  it("a floating floor carries a row of coins and a gem on its top", () => {
+    const s = quietGame();
+    const floor = spawnFloor(s);
+    const riders = s.entities.filter((e) => e.kind !== "platform");
+
+    expect(floor.kind).toBe("platform");
+    expect(riders.filter((e) => e.kind === "coin").length).toBeGreaterThanOrEqual(3);
+    expect(riders.filter((e) => e.kind === "heartGem" || e.kind === "growGem")).toHaveLength(1);
+    for (const item of riders) {
+      expect(item.y + item.h).toBe(floor.y);
+      expect(item.x).toBeGreaterThanOrEqual(floor.x);
+      expect(item.x + item.w).toBeLessThanOrEqual(floor.x + floor.w);
+    }
+  });
+
+  it("the hero lands on a floating floor and can jump from it", () => {
+    const s = quietGame();
+    const floor = spawn(s, "platform", { x: HERO_X, altitude: 100 });
+    s.hero.onGround = false;
+    s.hero.jumps = 2;
+    s.hero.y = floor.y - HERO_H - 24;
+    s.hero.vy = 300;
+
+    run(s, 8);
+
+    expect(s.hero.onGround).toBe(true);
+    expect(s.hero.y).toBe(floor.y - HERO_H);
+    expect(s.hero.vy).toBe(0);
+    expect(jump(s)).toBe("jump");
   });
 
   it("an AI challenge is kept within playable limits", () => {

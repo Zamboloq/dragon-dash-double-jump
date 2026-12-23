@@ -119,6 +119,7 @@ export type EntityKind =
   | "cactus"
   | "slime"
   | "garlic"
+  | "platform"
   | "coin"
   | "heartGem"
   | "growGem"
@@ -192,6 +193,7 @@ export interface GameState {
   nextCoins: number;
   nextGem: number;
   nextSpeed: number;
+  nextPlatform: number;
   nextId: number;
   rng: () => number;
 }
@@ -227,6 +229,7 @@ export function createGame(
     nextCoins: cfg.startSpeed * 2.5,
     nextGem: cfg.startSpeed * 8,
     nextSpeed: cfg.startSpeed * 6,
+    nextPlatform: cfg.startSpeed * 4,
     nextId: 1,
     rng,
   };
@@ -294,6 +297,9 @@ export function spawn(
   } else if (kind === "speedBolt") {
     w = 32;
     h = 44;
+  } else if (kind === "platform") {
+    w = 200 + Math.floor(s.rng() * 3) * 30;
+    h = 18;
   } else if (kind === "slime") {
     w = 44;
     h = 40;
@@ -359,6 +365,26 @@ function spawnCoins(s: GameState) {
   }
 }
 
+/** A floating floor with a row of K coins and a gem on its top. */
+export function spawnFloor(s: GameState): Entity {
+  const altitude = 90 + s.rng() * 50;
+  const floor = spawn(s, "platform", { altitude });
+  const count = Math.floor((floor.w - 24) / 42);
+  for (let i = 0; i < count; i++) {
+    const coin = spawn(s, "coin", {
+      x: floor.x + 18 + i * 42,
+      altitude: altitude + floor.h,
+    });
+    coin.phase = i * 0.5;
+  }
+  const wantsHeart = s.rng() < 0.5 && s.lives < MAX_LIVES;
+  spawn(s, wantsHeart ? "heartGem" : "growGem", {
+    x: floor.x + floor.w - 48,
+    altitude: altitude + floor.h,
+  });
+  return floor;
+}
+
 function spawnGem(s: GameState) {
   const wantsHeart = s.rng() < 0.5 && s.lives < MAX_LIVES;
   spawn(s, wantsHeart ? "heartGem" : "growGem", { altitude: 70 + s.rng() * 90 });
@@ -421,6 +447,9 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     hero.vy = 0;
     hero.onGround = true;
     hero.jumps = 0;
+  } else {
+    // A floor may catch him below; otherwise he is falling through the air.
+    hero.onGround = false;
   }
 
   // Spawning
@@ -443,6 +472,11 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   if (s.nextSpeed <= 0) {
     spawnSpeedBolt(s);
     s.nextSpeed = (14 + s.rng() * 8) * s.speed;
+  }
+  s.nextPlatform -= dx;
+  if (s.nextPlatform <= 0) {
+    spawnFloor(s);
+    s.nextPlatform = (9 + s.rng() * 6) * s.speed;
   }
 
   for (const e of s.entities) {
@@ -467,6 +501,20 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     }
 
     const size = heroSize(s);
+    if (e.kind === "platform") {
+      // Floors are one-way: jump up through them, then land on their top.
+      const previousBottom = hero.y + size.h - hero.vy * dt;
+      const currentBottom = hero.y + size.h;
+      const aboveTop = previousBottom <= e.y + 4 && currentBottom >= e.y;
+      const overFloor = HERO_X + size.w > e.x + 4 && HERO_X < e.x + e.w - 4;
+      if (hero.vy >= 0 && aboveTop && overFloor) {
+        hero.y = e.y - size.h;
+        hero.vy = 0;
+        hero.onGround = true;
+        hero.jumps = 0;
+      }
+      continue;
+    }
     const hx = HERO_X + 8 * size.k;
     const hw = size.w - 16 * size.k;
     const hy = hero.y + 4;
