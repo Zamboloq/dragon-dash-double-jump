@@ -68,6 +68,13 @@ const COSTUMES: { palette: Record<string, string>; top: string[] }[] = [
       11: "WWWBBBBBBWWW",
     }),
   },
+  // Reserved sea outfit; its swimming world is a separate task.
+  { palette: { R: "#22d3ee", S: "#ffcf9e", B: "#0f766e", K: INK, Y: "#ffd83d" }, top: HERO_TOP },
+  // Castle: silver helmet and armor, royal red tunic.
+  {
+    palette: { R: "#cbd5e1", S: "#ffcf9e", B: "#e63946", K: INK, Y: "#ffd83d", W: "#ffffff" },
+    top: withRows({ 0: "...RRRRR....", 1: "..RRWRRRRRR.", 7: "..RRBRRR....", 10: "RRRBYBBYBRRR" }),
+  },
 ];
 
 function sprite(
@@ -204,6 +211,10 @@ function themeFor(s: GameState): Theme {
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) {
+  if (worldOf(s.level) === 4) {
+    drawCastle(ctx, s);
+    return;
+  }
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
   sky.addColorStop(0, th.sky[0]);
   sky.addColorStop(0.6, th.sky[1]);
@@ -333,6 +344,97 @@ function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) 
   ctx.fillRect(0, GROUND, W, 5);
   ctx.fillStyle = th.topDark;
   for (let x = -off; x < W + tile; x += tile) ctx.fillRect(x, GROUND + 12, 20, 6);
+}
+
+
+/** Torch-lit pixel castle: tall windows, stonework, banners and a locked tower. */
+function drawCastle(ctx: CanvasRenderingContext2D, s: GameState) {
+  ctx.fillStyle = "#211638";
+  ctx.fillRect(0, 0, W, H);
+  const off = (s.distance * 0.15) % 96;
+  for (let row = 0; row < 9; row++) {
+    for (let col = -1; col < 12; col++) {
+      ctx.fillStyle = row % 2 ? "#40315b" : "#493661";
+      ctx.fillRect(col * 96 - off + (row % 2) * 48, row * 52, 92, 48);
+    }
+  }
+  for (const x of [100, 390, 680]) {
+    ctx.fillStyle = "#17142f";
+    ctx.fillRect(x, 75, 82, 170);
+    ctx.fillStyle = "#6a3df0";
+    ctx.fillRect(x + 9, 84, 64, 152);
+    ctx.fillStyle = "#22d3ee";
+    ctx.fillRect(x + 15, 96, 20, 60);
+    ctx.fillStyle = "#ff5fa2";
+    ctx.fillRect(x + 43, 164, 22, 60);
+    ctx.fillStyle = "#17142f";
+    ctx.fillRect(x + 37, 84, 8, 152);
+    ctx.fillRect(x + 9, 157, 64, 8);
+  }
+  for (const x of [240, 540]) {
+    ctx.fillStyle = "#ff7a1a";
+    ctx.fillRect(x, 210, 18, 26);
+    ctx.fillStyle = "#ffd83d";
+    ctx.fillRect(x + 4, 202 + Math.floor(Math.sin(s.time * 12) * 4), 10, 27);
+    ctx.fillStyle = INK;
+    ctx.fillRect(x + 4, 236, 10, 30);
+  }
+  ctx.fillStyle = "#665079";
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = "#b8a5ca";
+  ctx.fillRect(0, GROUND, W, 8);
+  ctx.fillStyle = "#342344";
+  for (let y = GROUND + 28; y < H; y += 28) {
+    ctx.fillRect(0, y, W, 3);
+    for (let x = 0; x < W; x += 64) ctx.fillRect(x + (y % 2) * 32, y, 3, 28);
+  }
+  // Princess behind bars until the dragon is beaten.
+  ctx.fillStyle = "#140f27";
+  ctx.fillRect(805, 282, 118, 158);
+  sprite(ctx, ["..YYY...", ".YYYYY..", "..SSS...", "..SKS...", ".PPPPP..", "PPPPPPP.", "PPWPPWP.", "PPPPPPP."],
+    { Y: "#ffd83d", S: "#ffcf9e", K: INK, P: "#ff5fa2", W: "#ffffff" },
+    s.rescued ? 275 : 837, s.rescued ? GROUND - 64 : 360, 8);
+  if (!s.rescued) {
+    ctx.fillStyle = "#b8a5ca";
+    for (let x = 812; x < 920; x += 22) ctx.fillRect(x, 290, 5, 150);
+    ctx.fillRect(805, 330, 118, 6);
+  }
+  ctx.textAlign = "center";
+  ctx.font = '12px "Press Start 2P", monospace';
+  ctx.fillStyle = "#ffd83d";
+  ctx.fillText(s.rescued ? "FREE!" : "HELP!", s.rescued ? 305 : 863, s.rescued ? 350 : 272);
+}
+
+const DRAGON_SPRITE = [
+  "................RR......",
+  "...............RRRR.....",
+  "...YY.........RRRRRR....",
+  "..GGGG.......RRRRRRRR...",
+  ".GGWKG....GGGRRRRRR.....",
+  "GGGGGGGGGGGGGRRRR.......",
+  "GGYYGGGGGGGGGGG.........",
+  "...GGGGGGGGGGGGGG.......",
+  "....GGYYGGGGGGGGGG...G..",
+  "....GGYYYYGGGGGGGGGGGG..",
+  ".....GYYYYGGGGGGGGGG....",
+  "......YYYYGGGGGGGG......",
+  "......GGGGGGGGGGG.......",
+  ".....GGGG..GGGG.........",
+  "....KKKK...KKKK.........",
+];
+
+function drawDragon(ctx: CanvasRenderingContext2D, s: GameState) {
+  const boss = s.boss;
+  if (!boss || boss.hp <= 0) return;
+  ctx.save();
+  if (boss.cooldown > 0 && Math.floor(s.time * 12) % 2 === 0) ctx.globalAlpha = 0.5;
+  sprite(ctx, DRAGON_SPRITE, { G: "#47c55b", Y: "#ffd83d", R: "#e63946", W: "#ffffff", K: INK }, boss.x, boss.y, 6);
+  ctx.restore();
+}
+
+function drawFireball(ctx: CanvasRenderingContext2D, e: Entity) {
+  sprite(ctx, ["...R....", "..RRYR..", ".RYYYRR.", "RYYWWYRR", ".RYYYRR.", "..RRR..."],
+    { R: "#ff5e3a", Y: "#ffd83d", W: "#ffffff" }, e.x, e.y, 4);
 }
 
 const CAT_COLORS: [string, string, string, string][] = [
@@ -847,7 +949,7 @@ function drawCelebration(ctx: CanvasRenderingContext2D, s: GameState) {
 }
 
 function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
-  if (s.status === "cleared") {
+  if (s.status === "cleared" || s.rescued) {
     drawCelebration(ctx, s);
     return;
   }
@@ -890,7 +992,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   drawWorldFlags(ctx, s);
 
   for (const e of s.entities) {
-    if (e.kind === "platform") drawPlatform(ctx, e, th);
+    if (e.kind === "fireball") drawFireball(ctx, e);
+    else if (e.kind === "platform") drawPlatform(ctx, e, th);
     else if (e.kind === "cactus") drawCactus(ctx, e, th);
     else if (e.kind === "slime") drawSlime(ctx, e);
     else if (e.kind === "garlic") drawGarlic(ctx, e);
@@ -900,6 +1003,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
     else drawGem(ctx, e, s.time);
   }
 
+  drawDragon(ctx, s);
   drawHero(ctx, s);
 
   ctx.font = '16px "Press Start 2P", monospace';

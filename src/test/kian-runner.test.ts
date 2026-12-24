@@ -10,6 +10,7 @@ import {
   HERO_H,
   HERO_X,
   createGame,
+  createCastleGame,
   spawnGarlicGroup,
   spawnFloor,
   nextLevel,
@@ -106,7 +107,73 @@ describe("KIAN RUNNER rules", () => {
     expect(run(s, 5)).toContain("levelClear");
     nextLevel(s);
     expect(s.level).toBe(2);
-    expect(worldOf(3)).toBe(0); // after the last world they start over
+    expect(worldOf(4)).toBe(4); // the fifth world is the castle
+    expect(worldOf(5)).toBe(0); // after the last world they start over
+  });
+
+  it("progression enters Dragon Castle as Level 5 with a live dragon", () => {
+    const s = quietGame();
+    s.level = 3;
+    s.status = "cleared";
+    nextLevel(s);
+    expect(s.level).toBe(4);
+    expect(s.boss?.hp).toBe(3);
+    expect(s.rescued).toBe(false);
+  });
+
+  it("three head stomps defeat the dragon, award the level score and free the princess", () => {
+    const s = createCastleGame("normal");
+    const boss = s.boss!;
+    boss.nextFire = 100;
+    for (let hit = 0; hit < 3; hit++) {
+      boss.x = HERO_X + 18;
+      boss.cooldown = 0;
+      s.hero.y = boss.y - HERO_H - 3;
+      s.hero.vy = 300;
+      s.hero.onGround = false;
+      expect(update(s, 1 / 60)).toContain("dragonHit");
+      expect(boss.hp).toBe(2 - hit);
+    }
+    expect(s.rescued).toBe(true);
+    expect(s.status).toBe("won");
+    expect(s.score).toBeGreaterThanOrEqual(50000);
+    expect(s.lives).toBe(3);
+    expect(update(s, 1)).toEqual([]);
+  });
+
+  it("score alone cannot rescue the princess while the dragon is alive", () => {
+    const s = createCastleGame("easy");
+    s.bonus = 50000;
+    expect(update(s, 1 / 60)).not.toContain("win");
+    expect(s.status).toBe("running");
+    expect(s.rescued).toBe(false);
+  });
+
+  it("dragon contact and fireballs hurt the hero, with invulnerability between hits", () => {
+    const s = createCastleGame("normal");
+    s.invuln = 0;
+    s.boss!.x = HERO_X + 18;
+    expect(update(s, 1 / 60)).toContain("hit");
+    expect(s.lives).toBe(2);
+    expect(update(s, 1 / 60)).not.toContain("hit");
+    s.boss!.x = 600;
+    s.invuln = 0;
+    spawn(s, "fireball", { x: HERO_X + 10, altitude: 12 });
+    expect(update(s, 1 / 60)).toContain("hit");
+    expect(s.lives).toBe(1);
+  });
+
+  it("the dragon breathes fire and cannot take repeated damage during its cooldown", () => {
+    const s = createCastleGame("normal");
+    s.boss!.nextFire = 0;
+    expect(update(s, 1 / 60)).toContain("dragonFire");
+    expect(s.entities.some((e) => e.kind === "fireball")).toBe(true);
+    s.boss!.x = HERO_X + 18;
+    s.boss!.cooldown = 1;
+    s.hero.y = s.boss!.y - HERO_H - 3;
+    s.hero.vy = 300;
+    expect(update(s, 1 / 60)).not.toContain("dragonHit");
+    expect(s.boss!.hp).toBe(3);
   });
 
   it("garlic comes in groups of one to three", () => {

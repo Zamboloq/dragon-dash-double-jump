@@ -107,6 +107,8 @@ export const STAGES = [
   { name: "Sunny Meadow" },
   { name: "Desert Sunset" },
   { name: "Frozen Night" },
+  { name: "Deep Sea" },
+  { name: "Dragon Castle" },
 ] as const;
 
 /** Which world a level takes place in. */
@@ -115,6 +117,7 @@ export function worldOf(level: number) {
 }
 
 export type EntityKind =
+  | "fireball"
   | "cat"
   | "cactus"
   | "slime"
@@ -125,6 +128,8 @@ export type EntityKind =
   | "growGem"
   | "speedBolt";
 export type GameEvent =
+  | "dragonHit"
+  | "dragonFire"
   | "jump"
   | "doubleJump"
   | "stomp"
@@ -169,6 +174,8 @@ export interface GameState {
   /** Set in an AI challenge: reaching it wins the run. */
   goal: Goal | null;
   cats: number;
+  boss: { x: number; y: number; hp: number; cooldown: number; nextFire: number } | null;
+  rescued: boolean;
   /** Levels finished so far; level 0 is the first. */
   level: number;
   /** Seconds left to show the level name on screen. */
@@ -209,6 +216,8 @@ export function createGame(
     cfg,
     goal: custom?.goal ?? null,
     cats: 0,
+    boss: null,
+    rescued: false,
     level: 0,
     levelBanner: 0,
     status: "running",
@@ -235,6 +244,22 @@ export function createGame(
   };
 }
 
+/** Castle practice uses the same battle as normal progression, with no carried score. */
+export function createCastleGame(difficulty: Difficulty): GameState {
+  const s = createGame(difficulty);
+  s.level = 4;
+  enterCastle(s);
+  return s;
+}
+
+function enterCastle(s: GameState) {
+  s.entities = [];
+  s.boss = { x: 620, y: GROUND - 96, hp: 3, cooldown: 0, nextFire: 3 };
+  s.rescued = false;
+  s.invuln = 2;
+  s.levelBanner = 2.5;
+}
+
 /** Leaves the celebration and starts the next level, a little faster than the last. */
 export function nextLevel(s: GameState) {
   if (s.status !== "cleared") return;
@@ -244,6 +269,7 @@ export function nextLevel(s: GameState) {
   s.nextSpawn = s.speed * 1.5;
   s.invuln = 1;
   s.levelBanner = 2.5;
+  if (worldOf(s.level) === 4) enterCastle(s);
 }
 
 export function goalProgress(s: GameState) {
@@ -284,7 +310,11 @@ export function spawn(
   let w = 28;
   let h = 28;
   let vx = 0;
-  if (kind === "cat") {
+  if (kind === "fireball") {
+    w = 28;
+    h = 24;
+    vx = 20;
+  } else if (kind === "cat") {
     w = 76;
     h = 48;
     vx = 60 + s.rng() * 100;
@@ -454,7 +484,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
 
   // Spawning
   s.nextSpawn -= dx;
-  if (s.nextSpawn <= 0) {
+  if (s.nextSpawn <= 0 && !s.boss) {
     if (spawnHazard(s)) events.push("garlic");
     s.nextSpawn = (cfg.spawnMin + s.rng() * (cfg.spawnMax - cfg.spawnMin)) * s.speed;
   }
@@ -477,6 +507,51 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   if (s.nextPlatform <= 0) {
     spawnFloor(s);
     s.nextPlatform = (9 + s.rng() * 6) * s.speed;
+  }
+
+  // The dragon approaches, breathes low fire, and takes three head stomps.
+  const boss = s.boss;
+  if (boss && boss.hp > 0) {
+    boss.cooldown = Math.max(0, boss.cooldown - dt);
+    boss.x = Math.max(HERO_X + 18, boss.x - 100 * dt);
+    boss.y = GROUND - 96 + Math.sin(s.time * 2) * 12;
+    boss.nextFire -= dt;
+    if (boss.nextFire <= 0 && boss.x > HERO_X + 80) {
+      spawn(s, "fireball", { x: boss.x - 20, altitude: 12 });
+      boss.nextFire = 2.4;
+      events.push("dragonFire");
+    }
+    const size = heroSize(s);
+    if (overlaps(HERO_X + 8, hero.y + 4, size.w - 16, size.h - 6, boss.x, boss.y, 104, 96)) {
+      const previousBottom = hero.y + size.h - hero.vy * dt;
+      const stomp = hero.vy > 0 && previousBottom <= boss.y + 42;
+      if ((stomp || s.big > 0) && boss.cooldown <= 0) {
+        boss.hp -= 1;
+        boss.cooldown = 1.2;
+        boss.x += 180;
+        hero.vy = BOUNCE_V;
+        hero.onGround = false;
+        hero.jumps = 1;
+        s.invuln = Math.max(s.invuln, 0.6);
+        events.push("dragonHit");
+        if (boss.hp === 0) {
+          // The rescue reward completes this level's 10,000 points.
+          s.bonus += Math.max(LEVEL_SCORE, (s.level + 1) * LEVEL_SCORE - Math.floor(s.distance / 10) - s.bonus);
+          s.rescued = true;
+          s.status = "won";
+          s.entities = [];
+          s.big = 0;
+          s.speedBoost = 0;
+          s.hero = { y: GROUND - HERO_H, vy: 0, onGround: true, jumps: 0 };
+          events.push("win");
+        }
+      } else if (!stomp && s.big <= 0 && s.invuln <= 0) {
+        s.lives = Math.max(0, s.lives - 1);
+        s.invuln = INVULN_TIME;
+        if (s.lives === 0) s.status = "over";
+        events.push(s.lives === 0 ? "gameOver" : "hit");
+      }
+    }
   }
 
   for (const e of s.entities) {
@@ -565,7 +640,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     const prevBottom = hero.y + size.h - hero.vy * dt;
     const fromAbove = hero.vy > 0 && prevBottom <= e.y + e.h * 0.55;
     const stompable = e.kind === "cat" || e.kind === "slime";
-    if (s.big > 0 || (fromAbove && stompable)) {
+    if ((s.big > 0 && e.kind !== "fireball") || (fromAbove && stompable)) {
       e.alive = false;
       e.vy = -260;
       if (fromAbove) {
@@ -620,7 +695,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     events.push("win");
   }
   // A level is finished every LEVEL_SCORE points: the run stops for the flag celebration.
-  if (s.status === "running" && s.score >= (s.level + 1) * LEVEL_SCORE) {
+  if (s.status === "running" && !s.boss && s.score >= (s.level + 1) * LEVEL_SCORE) {
     s.status = "cleared";
     s.entities = [];
     s.popups = [];

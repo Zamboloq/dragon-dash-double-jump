@@ -11,6 +11,7 @@ import {
   STAGES,
   W,
   createGame,
+  createCastleGame,
   goalProgress,
   jump,
   nextLevel,
@@ -81,9 +82,9 @@ function GameButton({
   );
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function Panel({ title, children, side = false }: { title: string; children: ReactNode; side?: boolean }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-foreground/45 p-3">
+    <div className={cn("absolute inset-0 flex items-center overflow-y-auto p-3", side ? "justify-end" : "justify-center bg-foreground/45")}>
       <div className="w-full max-w-md rounded-xl border-4 border-foreground bg-card p-4 text-center text-card-foreground shadow-block sm:p-6">
         <h2 className="font-display text-sm text-accent sm:text-lg">{title}</h2>
         <div className="mt-4 space-y-3">{children}</div>
@@ -107,6 +108,9 @@ export function KianRunner() {
   const speedEl = useRef<HTMLSpanElement>(null);
   const speedBoxEl = useRef<HTMLDivElement>(null);
   const unlockedRef = useRef(false);
+  const castlePracticeRef = useRef(false);
+  const bossEl = useRef<HTMLSpanElement>(null);
+  const bossBoxEl = useRef<HTMLDivElement>(null);
   const challengeRef = useRef<Challenge | null>(null);
 
   const [playStyle, setPlayStyle] = useState("");
@@ -225,10 +229,11 @@ export function KianRunner() {
     }
   };
 
-  const startGame = (custom: Challenge | null = null) => {
+  const startGame = (custom: Challenge | null = null, castle = false) => {
+    castlePracticeRef.current = castle;
     challengeRef.current = custom;
     setInChallenge(custom !== null);
-    gameRef.current = custom
+    gameRef.current = castle ? createCastleGame(settings.difficulty) : custom
       ? createGame(settings.difficulty, Math.random, custom)
       : createGame(settings.difficulty);
     gameRef.current.levelBanner = 2;
@@ -340,7 +345,7 @@ export function KianRunner() {
               a?.stopMusic();
               a?.play("gameOver");
               // Best score counts only in the normal game, not in AI challenges.
-              const newBest = !challengeRef.current && g.score > bestRef.current;
+              const newBest = !challengeRef.current && !castlePracticeRef.current && g.score > bestRef.current;
               if (newBest) {
                 bestRef.current = g.score;
                 setBest(g.score);
@@ -357,7 +362,7 @@ export function KianRunner() {
               a?.play(ev);
             }
           }
-        } else if (screenRef.current === "cleared") {
+        } else if (screenRef.current === "cleared" || (screenRef.current === "won" && g.rescued)) {
           g.time += dt; // keeps the celebration moving
         } else if (!inRunRef.current) {
           // Menu backdrop: let the world scroll gently.
@@ -366,6 +371,8 @@ export function KianRunner() {
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         draw(ctx, g);
+        if (bossEl.current) bossEl.current.textContent = `${g.boss?.hp ?? 0}/3`;
+        bossBoxEl.current?.classList.toggle("hidden", !g.boss || g.rescued);
         if (scoreEl.current) scoreEl.current.textContent = String(g.score);
         if (coinsEl.current) coinsEl.current.textContent = String(g.coins);
         if (livesEl.current) livesEl.current.textContent = "♥".repeat(g.lives) || "–";
@@ -474,6 +481,9 @@ export function KianRunner() {
           >
             ⚡ <span ref={speedEl} className="text-primary">12</span>s
           </div>
+          <div ref={bossBoxEl} data-testid="dragon-health" className="hidden rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5">
+            Dragon <span ref={bossEl} className="text-accent">3/3</span> · Stomp its head!
+          </div>
           {inChallenge && (
             <div className="rounded-md border-2 border-foreground bg-foreground/70 px-2 py-1.5">
               Goal <span ref={goalEl} data-testid="goal" className="text-secondary" />
@@ -503,6 +513,9 @@ export function KianRunner() {
           <div className="flex w-full max-w-xs flex-col gap-2 sm:gap-3">
             <GameButton tone="primary" onClick={() => startGame()} className="sm:py-4 sm:text-sm">
               Play
+            </GameButton>
+            <GameButton tone="secondary" onClick={() => startGame(null, true)}>
+              Level 5 · Castle practice
             </GameButton>
             <GameButton tone="accent" onClick={() => open("ai")}>
               AI Challenge
@@ -578,6 +591,7 @@ export function KianRunner() {
             <li>
               🚩 Every 10,000 points you finish a level and enter a new world in a new outfit.
             </li>
+            <li>🐉 Level 5: stomp the dragon’s head three times, dodge its fire, and rescue the princess!</li>
             <li>⏸ P or Esc pauses the game.</li>
           </ul>
           <GameButton tone="primary" className="w-full" onClick={closePanel}>
@@ -699,15 +713,15 @@ export function KianRunner() {
       )}
 
       {screen === "won" && (
-        <Panel title="Challenge complete!">
+        <Panel side={gameRef.current?.rescued ?? false} title={gameRef.current?.rescued ? "Princess rescued!" : "Challenge complete!"}>
           <p className="text-sm font-semibold">
-            You beat “{challengeRef.current?.name}” with a score of{" "}
+            {gameRef.current?.rescued ? "You defeated the dragon and freed the princess! Final score: " : `You beat “${challengeRef.current?.name}” with a score of `}
             <span data-testid="final-score">{result.score}</span> and {result.coins} coins.
           </p>
           <GameButton
             tone="primary"
             className="w-full"
-            onClick={() => startGame(challengeRef.current)}
+            onClick={() => startGame(challengeRef.current, castlePracticeRef.current)}
           >
             Play it again
           </GameButton>
@@ -755,7 +769,7 @@ export function KianRunner() {
           <GameButton
             tone="primary"
             className="w-full"
-            onClick={() => startGame(challengeRef.current)}
+            onClick={() => startGame(challengeRef.current, castlePracticeRef.current)}
           >
             Play again
           </GameButton>
