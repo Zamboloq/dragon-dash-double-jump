@@ -1,6 +1,7 @@
 // All sounds are synthesised in the browser, so there are no audio files to load.
 
 export type Sfx =
+  | "swim"
   | "dragonHit"
   | "dragonFire"
   | "jump"
@@ -140,6 +141,10 @@ export class GameAudio {
     if (!ctx || !out) return;
     const t = ctx.currentTime;
     switch (name) {
+      case "swim":
+        this.tone(out, "sine", 180, t, 0.14, 0.55, 500);
+        this.tone(out, "sine", 330, t + 0.08, 0.12, 0.35, 650);
+        break;
       case "dragonHit":
         this.noise(out, t, 0.18, 0.6);
         this.tone(out, "sawtooth", 180, t, 0.4, 0.6, 45);

@@ -117,6 +117,9 @@ export function worldOf(level: number) {
 }
 
 export type EntityKind =
+  | "fish"
+  | "jellyfish"
+  | "coral"
   | "fireball"
   | "cat"
   | "cactus"
@@ -128,6 +131,7 @@ export type EntityKind =
   | "growGem"
   | "speedBolt";
 export type GameEvent =
+  | "swim"
   | "dragonHit"
   | "dragonFire"
   | "jump"
@@ -244,6 +248,33 @@ export function createGame(
   };
 }
 
+/** Sea practice uses the same swimming world as normal progression. */
+export function createSeaGame(difficulty: Difficulty): GameState {
+  const s = createGame(difficulty);
+  s.level = 3;
+  enterSea(s);
+  return s;
+}
+
+function enterSea(s: GameState) {
+  s.entities = [];
+  s.hero = { y: 230, vy: 0, onGround: false, jumps: 0 };
+  s.nextSpawn = s.speed * 2;
+  s.nextCoins = s.speed * 1;
+  s.nextGem = s.speed * 5;
+  s.nextSpeed = s.speed * 6;
+  s.nextPlatform = s.speed * 4;
+  s.invuln = 2;
+  s.levelBanner = 2.5;
+}
+
+/** Swim down to pass beneath hazards; upward strokes use the jump control. */
+export function dive(s: GameState): "swim" | null {
+  if (s.status !== "running" || worldOf(s.level) !== 3) return null;
+  s.hero.vy = 260;
+  return "swim";
+}
+
 /** Castle practice uses the same battle as normal progression, with no carried score. */
 export function createCastleGame(difficulty: Difficulty): GameState {
   const s = createGame(difficulty);
@@ -269,6 +300,7 @@ export function nextLevel(s: GameState) {
   s.nextSpawn = s.speed * 1.5;
   s.invuln = 1;
   s.levelBanner = 2.5;
+  if (worldOf(s.level) === 3) enterSea(s);
   if (worldOf(s.level) === 4) enterCastle(s);
 }
 
@@ -283,9 +315,14 @@ export function heroSize(s: GameState) {
 }
 
 /** Jump from the ground, or once more in the air. */
-export function jump(s: GameState): "jump" | "doubleJump" | null {
+export function jump(s: GameState): "jump" | "doubleJump" | "swim" | null {
   if (s.status !== "running") return null;
   const h = s.hero;
+  if (worldOf(s.level) === 3) {
+    h.vy = -300;
+    h.onGround = false;
+    return "swim";
+  }
   if (h.onGround) {
     h.vy = JUMP_V;
     h.onGround = false;
@@ -310,7 +347,18 @@ export function spawn(
   let w = 28;
   let h = 28;
   let vx = 0;
-  if (kind === "fireball") {
+  if (kind === "fish") {
+    w = 56;
+    h = 32;
+    vx = 45 + s.rng() * 65;
+  } else if (kind === "jellyfish") {
+    w = 48;
+    h = 64;
+    vx = 20;
+  } else if (kind === "coral") {
+    w = 60;
+    h = opts.tall ? 110 : 74;
+  } else if (kind === "fireball") {
     w = 28;
     h = 24;
     vx = 20;
@@ -372,6 +420,12 @@ export function spawnGarlicGroup(s: GameState): Entity[] {
 function spawnHazard(s: GameState): boolean {
   const cfg = s.cfg;
   const r = s.rng();
+  if (worldOf(s.level) === 3) {
+    if (r < 0.4) spawn(s, "fish", { altitude: 80 + s.rng() * 220 });
+    else if (r < 0.8) spawn(s, "jellyfish", { altitude: 55 + s.rng() * 230 });
+    else spawn(s, "coral", { tall: s.rng() < 0.5 });
+    return false;
+  }
   if (r < cfg.catChance) {
     const altitude = CAT_ALTITUDES[Math.floor(s.rng() * CAT_ALTITUDES.length)] ?? 84;
     spawn(s, "cat", { altitude });
@@ -388,9 +442,10 @@ function spawnHazard(s: GameState): boolean {
 
 function spawnCoins(s: GameState) {
   const n = 3 + Math.floor(s.rng() * 3);
+  const altitude = worldOf(s.level) === 3 ? 80 + s.rng() * 190 : 60;
   for (let i = 0; i < n; i++) {
     const arc = Math.sin((i / (n - 1)) * Math.PI) * 60;
-    const coin = spawn(s, "coin", { x: W + 40 + i * 44, altitude: 60 + arc });
+    const coin = spawn(s, "coin", { x: W + 40 + i * 44, altitude: altitude + arc });
     coin.phase = i * 0.5;
   }
 }
@@ -454,7 +509,8 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
     if (s.speedBoost === 0) events.push("speedEnd");
   }
   // The hero stays at HERO_X, so a faster hero means a faster-scrolling world.
-  const pace = s.speed * (s.speedBoost > 0 ? SPEED_MULTIPLIER : 1);
+  const sea = worldOf(s.level) === 3;
+  const pace = s.speed * (sea ? 0.72 : 1) * (s.speedBoost > 0 ? SPEED_MULTIPLIER : 1);
   const dx = pace * dt;
   s.distance += dx;
   s.invuln = Math.max(0, s.invuln - dt);
@@ -469,8 +525,12 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       events.push("shrink");
     }
   }
-  hero.vy += GRAVITY * dt;
+  hero.vy = sea ? Math.min(180, hero.vy + 480 * dt) : hero.vy + GRAVITY * dt;
   hero.y += hero.vy * dt;
+  if (sea && hero.y < 65) {
+    hero.y = 65;
+    hero.vy = Math.max(0, hero.vy);
+  }
   const floorY = GROUND - heroSize(s).h;
   if (hero.y >= floorY) {
     hero.y = floorY;
@@ -562,7 +622,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       e.y += e.vy * dt;
       continue;
     }
-    if (e.kind === "cat") e.y = e.baseY + Math.sin(e.phase) * 14;
+    if (e.kind === "cat" || e.kind === "fish" || e.kind === "jellyfish") e.y = e.baseY + Math.sin(e.phase) * 14;
     if (e.kind === "garlic") {
       // Garlic chases the hero: it sprints at him once it is close,
       // and leaps after him when he tries to jump away.
@@ -577,6 +637,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
 
     const size = heroSize(s);
     if (e.kind === "platform") {
+      if (sea) continue; // Swim freely above and below reef ledges.
       // Floors are one-way: jump up through them, then land on their top.
       const previousBottom = hero.y + size.h - hero.vy * dt;
       const currentBottom = hero.y + size.h;

@@ -12,6 +12,8 @@ import {
   W,
   createGame,
   createCastleGame,
+  createSeaGame,
+  dive,
   goalProgress,
   jump,
   nextLevel,
@@ -108,7 +110,7 @@ export function KianRunner() {
   const speedEl = useRef<HTMLSpanElement>(null);
   const speedBoxEl = useRef<HTMLDivElement>(null);
   const unlockedRef = useRef(false);
-  const castlePracticeRef = useRef(false);
+  const practiceWorldRef = useRef<0 | 3 | 4>(0);
   const bossEl = useRef<HTMLSpanElement>(null);
   const bossBoxEl = useRef<HTMLDivElement>(null);
   const challengeRef = useRef<Challenge | null>(null);
@@ -229,11 +231,11 @@ export function KianRunner() {
     }
   };
 
-  const startGame = (custom: Challenge | null = null, castle = false) => {
-    castlePracticeRef.current = castle;
+  const startGame = (custom: Challenge | null = null, practice: 0 | 3 | 4 = 0) => {
+    practiceWorldRef.current = practice;
     challengeRef.current = custom;
     setInChallenge(custom !== null);
-    gameRef.current = castle ? createCastleGame(settings.difficulty) : custom
+    gameRef.current = practice === 3 ? createSeaGame(settings.difficulty) : practice === 4 ? createCastleGame(settings.difficulty) : custom
       ? createGame(settings.difficulty, Math.random, custom)
       : createGame(settings.difficulty);
     gameRef.current.levelBanner = 2;
@@ -307,6 +309,13 @@ export function KianRunner() {
     if (ev) audio().play(ev);
   }, [audio]);
 
+  const doDive = useCallback(() => {
+    const g = gameRef.current;
+    if (!g || screenRef.current !== "playing") return;
+    const ev = dive(g);
+    if (ev) audio().play(ev);
+  }, [audio]);
+
   // Game loop
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -345,7 +354,7 @@ export function KianRunner() {
               a?.stopMusic();
               a?.play("gameOver");
               // Best score counts only in the normal game, not in AI challenges.
-              const newBest = !challengeRef.current && !castlePracticeRef.current && g.score > bestRef.current;
+              const newBest = !challengeRef.current && practiceWorldRef.current === 0 && g.score > bestRef.current;
               if (newBest) {
                 bestRef.current = g.score;
                 setBest(g.score);
@@ -397,6 +406,9 @@ export function KianRunner() {
         if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
           e.preventDefault();
           if (!e.repeat) doJump();
+        } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+          e.preventDefault();
+          if (!e.repeat) doDive();
         } else if (e.code === "KeyP" || e.code === "Escape") {
           e.preventDefault();
           pause();
@@ -418,7 +430,7 @@ export function KianRunner() {
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, [doJump, pause, resume, continueLevel]);
+  }, [doJump, doDive, pause, resume, continueLevel]);
 
   useEffect(() => () => audioRef.current?.dispose(), []);
 
@@ -440,6 +452,14 @@ export function KianRunner() {
           doJump();
         }}
       />
+
+      {screen === "playing" && worldOf(gameRef.current?.level ?? 0) === 3 && (
+        <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-2">
+          <span className="rounded-md bg-foreground/80 px-2 py-2 text-xs font-bold text-card">Space / tap: swim up · ↓ / S: dive</span>
+          <GameButton tone="secondary" className="px-2 py-2 text-[9px]" onClick={doJump}>Swim up</GameButton>
+          <GameButton tone="plain" className="px-2 py-2 text-[9px]" onClick={doDive}>Dive down</GameButton>
+        </div>
+      )}
 
       {/* Score bar */}
       <div
@@ -514,7 +534,10 @@ export function KianRunner() {
             <GameButton tone="primary" onClick={() => startGame()} className="sm:py-4 sm:text-sm">
               Play
             </GameButton>
-            <GameButton tone="secondary" onClick={() => startGame(null, true)}>
+            <GameButton tone="secondary" onClick={() => startGame(null, 3)}>
+              Level 4 · Sea practice
+            </GameButton>
+            <GameButton tone="secondary" onClick={() => startGame(null, 4)}>
               Level 5 · Castle practice
             </GameButton>
             <GameButton tone="accent" onClick={() => open("ai")}>
@@ -591,6 +614,7 @@ export function KianRunner() {
             <li>
               🚩 Every 10,000 points you finish a level and enter a new world in a new outfit.
             </li>
+            <li>🤿 Level 4: tap or press Space repeatedly to swim up; ↓ or S dives down. Avoid fish, jellyfish and sharp coral. Swim through reef ledges for coins and gems.</li>
             <li>🐉 Level 5: stomp the dragon’s head three times, dodge its fire, and rescue the princess!</li>
             <li>⏸ P or Esc pauses the game.</li>
           </ul>
@@ -721,7 +745,7 @@ export function KianRunner() {
           <GameButton
             tone="primary"
             className="w-full"
-            onClick={() => startGame(challengeRef.current, castlePracticeRef.current)}
+            onClick={() => startGame(challengeRef.current, practiceWorldRef.current)}
           >
             Play it again
           </GameButton>
@@ -769,7 +793,7 @@ export function KianRunner() {
           <GameButton
             tone="primary"
             className="w-full"
-            onClick={() => startGame(challengeRef.current, castlePracticeRef.current)}
+            onClick={() => startGame(challengeRef.current, practiceWorldRef.current)}
           >
             Play again
           </GameButton>
