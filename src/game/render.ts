@@ -68,8 +68,11 @@ const COSTUMES: { palette: Record<string, string>; top: string[] }[] = [
       11: "WWWBBBBBBWWW",
     }),
   },
-  // Reserved sea outfit; its swimming world is a separate task.
-  { palette: { R: "#22d3ee", S: "#ffcf9e", B: "#0f766e", K: INK, Y: "#ffd83d" }, top: HERO_TOP },
+  // Deep sea: dark wetsuit, bright mask and oxygen gear.
+  {
+    palette: { R: "#0f766e", S: "#ffcf9e", B: "#164e63", K: INK, Y: "#ffd83d", W: "#a5f3fc" },
+    top: withRows({ 0: "...RRRRR....", 1: "..RRRRRRRRR.", 2: "..KYYYYYYY..", 3: "..KYWWWYWY..", 4: "..KYYYYYYY..", 5: "...SSSKSS...", 6: "...RRKKRR...", 7: "..RRBRRR...." }),
+  },
   // Castle: silver helmet and armor, royal red tunic.
   {
     palette: { R: "#cbd5e1", S: "#ffcf9e", B: "#e63946", K: INK, Y: "#ffd83d", W: "#ffffff" },
@@ -207,10 +210,15 @@ const THEMES: Theme[] = [
 ];
 
 function themeFor(s: GameState): Theme {
+  if (worldOf(s.level) === 3) return { ...THEMES[0]!, ground: "#0f6376", groundLine: "#073653", top: "#f78fb3", topLight: "#ffe1ed" };
   return THEMES[worldOf(s.level) % THEMES.length] ?? THEMES[0]!;
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) {
+  if (worldOf(s.level) === 3) {
+    drawSea(ctx, s);
+    return;
+  }
   if (worldOf(s.level) === 4) {
     drawCastle(ctx, s);
     return;
@@ -346,6 +354,119 @@ function drawBackground(ctx: CanvasRenderingContext2D, s: GameState, th: Theme) 
   for (let x = -off; x < W + tile; x += tile) ctx.fillRect(x, GROUND + 12, 20, 6);
 }
 
+
+/** A fully submerged reef: light shafts, kelp, bubbles and a sandy seabed. */
+function drawSea(ctx: CanvasRenderingContext2D, s: GameState) {
+  const water = ctx.createLinearGradient(0, 0, 0, H);
+  water.addColorStop(0, "#22b8d3");
+  water.addColorStop(0.45, "#087f9c");
+  water.addColorStop(1, "#073653");
+  ctx.fillStyle = water;
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 6; i++) {
+    const x = i * 195 - (s.distance * 0.08) % 195;
+    ctx.fillStyle = "rgba(165, 243, 252, 0.10)";
+    poly(ctx, [x, 0, x + 40, 0, x + 170, GROUND, x + 60, GROUND], false);
+  }
+  for (let i = 0; i < 24; i++) {
+    const x = ((i * 137 - s.distance * 0.22) % W + W) % W;
+    const y = GROUND - ((s.time * (18 + i % 5) + i * 47) % GROUND);
+    ctx.strokeStyle = "rgba(165, 243, 252, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, 4 + i % 3 * 2, 4 + i % 3 * 2);
+  }
+  const off = s.distance * 0.35 % 220;
+  for (let i = -1; i < 6; i++) {
+    const x = i * 220 - off;
+    ctx.fillStyle = "#0b6373";
+    ctx.fillRect(x, GROUND - 70, 94, 70);
+    ctx.fillRect(x + 12, GROUND - 95, 68, 25);
+    for (let j = 0; j < 4; j++) {
+      const sway = Math.round(Math.sin(s.time * 2 + i + j) * 5);
+      ctx.fillStyle = j % 2 ? "#37d6a3" : "#18a789";
+      ctx.fillRect(x + 116 + j * 12, GROUND - 65 - j * 14, 6, 65 + j * 14);
+      ctx.fillRect(x + 110 + j * 12 + sway, GROUND - 78 - j * 14, 12, 22);
+    }
+    ctx.fillStyle = "#f78fb3";
+    ctx.fillRect(x + 45, GROUND - 26, 8, 26);
+    ctx.fillRect(x + 28, GROUND - 32, 8, 20);
+    ctx.fillRect(x + 30, GROUND - 17, 23, 6);
+    ctx.fillRect(x + 60, GROUND - 42, 8, 30);
+    ctx.fillRect(x + 49, GROUND - 17, 18, 6);
+  }
+  ctx.fillStyle = "#d6b779";
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = "#f9dc9d";
+  ctx.fillRect(0, GROUND, W, 8);
+  for (let i = 0; i < 55; i++) {
+    ctx.fillStyle = i % 2 ? "#b99760" : "#f5d398";
+    ctx.fillRect(((i * 83 - s.distance) % W + W) % W, GROUND + 16 + i * 29 % 76, 5, 3);
+  }
+}
+
+function drawSeaCreature(ctx: CanvasRenderingContext2D, e: Entity) {
+  if (e.kind === "fish") {
+    sprite(ctx, [".........Y....", "..OO...YYYY...", ".OOOOOOOOYYY..", "OOWKOOOOOOYY..", "OOOOOOOOOOYY..", ".OOOOOOOOYYY..", "..OO...YYYY...", ".........Y...."],
+      { O: e.variant === 1 ? "#ff5fa2" : "#ff9a2e", Y: "#ffd83d", W: "#ffffff", K: INK }, e.x, e.y, 4);
+  } else if (e.kind === "jellyfish") {
+    const rows = ["....PPPP....", "..PPPPPPPP..", ".PPWWPPWWPP.", "PPPPPPPPPPPP", "PPPKPPPPKPPP", "PPPPPPPPPPPP", ".WWWWWWWWWW.", "..P..P..P...", "..P..P..P...", ".P...P...P..", ".P....P..P..", "..P...P.P...", "..P..P..P...", ".P...P...P..", ".P....P..P..", "..P...P.P..."];
+    sprite(ctx, rows, { P: "#e879f9", W: "#fae8ff", K: INK }, e.x, e.y, 4);
+  } else {
+    ctx.fillStyle = "#b93378";
+    ctx.fillRect(e.x + 23, e.y + 8, 14, e.h - 8);
+    ctx.fillRect(e.x + 3, e.y + 18, 12, e.h * 0.5);
+    ctx.fillRect(e.x + 45, e.y, 12, e.h * 0.7);
+    ctx.fillRect(e.x + 3, e.y + e.h * 0.5, 54, 12);
+    ctx.fillStyle = "#ff8cb5";
+    ctx.fillRect(e.x + 25, e.y + 8, 5, e.h - 8);
+    ctx.fillRect(e.x + 5, e.y + 18, 5, e.h * 0.5);
+    ctx.fillRect(e.x + 47, e.y, 5, e.h * 0.7);
+    ctx.fillStyle = "#ffe1ed";
+    for (let i = 0; i < 4; i++) ctx.fillRect(e.x + 25, e.y + 16 + i * 12, 4, 4);
+  }
+}
+
+/** Horizontal swimming with fin kicks, goggles, tank and a connected air hose. */
+function drawDiver(ctx: CanvasRenderingContext2D, s: GameState) {
+  const size = heroSize(s);
+  const costume = COSTUMES[3]!;
+  ctx.save();
+  ctx.translate(HERO_X + size.w / 2, s.hero.y + size.h / 2);
+  ctx.scale(size.k * 0.82, size.k * 0.82);
+  ctx.rotate(Math.PI / 2 + Math.sin(s.time * 3) * 0.07);
+  // Tank sits on the back; yellow hose loops from it to the mouth regulator.
+  ctx.fillStyle = INK;
+  ctx.fillRect(-28, -3, 12, 27);
+  ctx.fillStyle = "#ffd83d";
+  ctx.fillRect(-26, -1, 8, 22);
+  sprite(ctx, costume.top, costume.palette, -24, -28, 4);
+  const kick = Math.round(Math.sin(s.time * 9) * 4);
+  ctx.fillStyle = "#164e63";
+  ctx.fillRect(-15 + kick, 18, 10, 12);
+  ctx.fillRect(4 - kick, 18, 10, 12);
+  ctx.fillStyle = "#ffd83d";
+  ctx.fillRect(-19 + kick, 28, 15, 6);
+  ctx.fillRect(3 - kick, 28, 15, 6);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-22, 1); ctx.lineTo(-31, 1); ctx.lineTo(-31, -16); ctx.lineTo(3, -16); ctx.lineTo(3, -4);
+  ctx.stroke();
+  ctx.strokeStyle = "#ffd83d";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, -7, 8, 6);
+  ctx.restore();
+  ctx.strokeStyle = "#a5f3fc";
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    const age = (s.time * 1.2 + i / 3) % 1;
+    ctx.globalAlpha = 1 - age;
+    ctx.strokeRect(HERO_X + size.w + 4 + age * 18, s.hero.y + 20 - age * 30, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+}
 
 /** Torch-lit pixel castle: tall windows, stonework, banners and a locked tower. */
 function drawCastle(ctx: CanvasRenderingContext2D, s: GameState) {
@@ -954,6 +1075,10 @@ function drawHero(ctx: CanvasRenderingContext2D, s: GameState) {
     return;
   }
   if (s.invuln > 0 && s.status === "running" && Math.floor(s.time * 14) % 2 === 0) return;
+  if (worldOf(s.level) === 3) {
+    drawDiver(ctx, s);
+    return;
+  }
   const h = s.hero;
   const size = heroSize(s);
   const costume = COSTUMES[worldOf(s.level)] ?? COSTUMES[0]!;
@@ -992,7 +1117,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState) {
   drawWorldFlags(ctx, s);
 
   for (const e of s.entities) {
-    if (e.kind === "fireball") drawFireball(ctx, e);
+    if (e.kind === "fish" || e.kind === "jellyfish" || e.kind === "coral") drawSeaCreature(ctx, e);
+    else if (e.kind === "fireball") drawFireball(ctx, e);
     else if (e.kind === "platform") drawPlatform(ctx, e, th);
     else if (e.kind === "cactus") drawCactus(ctx, e, th);
     else if (e.kind === "slime") drawSlime(ctx, e);

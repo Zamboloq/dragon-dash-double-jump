@@ -525,7 +525,8 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
       events.push("shrink");
     }
   }
-  hero.vy = sea ? Math.min(180, hero.vy + 480 * dt) : hero.vy + GRAVITY * dt;
+  // Water drag softens each fin stroke; the diver gently sinks between strokes.
+  hero.vy = sea ? 55 + (hero.vy - 55) * Math.exp(-3 * dt) : hero.vy + GRAVITY * dt;
   hero.y += hero.vy * dt;
   if (sea && hero.y < 65) {
     hero.y = 65;
@@ -535,7 +536,7 @@ export function update(s: GameState, rawDt: number): GameEvent[] {
   if (hero.y >= floorY) {
     hero.y = floorY;
     hero.vy = 0;
-    hero.onGround = true;
+    hero.onGround = !sea;
     hero.jumps = 0;
   } else {
     // A floor may catch him below; otherwise he is falling through the air.

@@ -11,6 +11,7 @@ import {
   HERO_X,
   createGame,
   createCastleGame,
+  dive,
   spawnGarlicGroup,
   spawnFloor,
   nextLevel,
@@ -109,6 +110,68 @@ describe("KIAN RUNNER rules", () => {
     expect(s.level).toBe(2);
     expect(worldOf(4)).toBe(4); // the fifth world is the castle
     expect(worldOf(5)).toBe(0); // after the last world they start over
+  });
+
+  it("Level 3 leads to swimming Level 4, then Level 5 with the dragon", () => {
+    const s = quietGame();
+    s.level = 2;
+    s.bonus = 30000;
+    expect(update(s, 1 / 60)).toContain("levelClear");
+    nextLevel(s);
+    expect(s.level).toBe(3);
+    expect(s.hero.onGround).toBe(false);
+    expect(s.hero.y).toBe(230);
+    expect(s.boss).toBeNull();
+    s.bonus = 40000;
+    expect(update(s, 1 / 60)).toContain("levelClear");
+    nextLevel(s);
+    expect(s.level).toBe(4);
+    expect(s.boss?.hp).toBe(3);
+  });
+
+  it("the sea allows repeated swim strokes and diving, never ground jumping", () => {
+    const s = quietGame();
+    s.level = 2;
+    s.status = "cleared";
+    nextLevel(s);
+    s.nextSpawn = s.nextCoins = s.nextGem = s.nextSpeed = s.nextPlatform = Number.MAX_SAFE_INTEGER;
+    const initialY = s.hero.y;
+    expect(jump(s)).toBe("swim");
+    run(s, 10);
+    expect(s.hero.y).toBeLessThan(initialY);
+    expect(jump(s)).toBe("swim");
+    expect(jump(s)).toBe("swim");
+    const upperY = s.hero.y;
+    expect(dive(s)).toBe("swim");
+    run(s, 10);
+    expect(s.hero.y).toBeGreaterThan(upperY);
+    s.hero.y = GROUND;
+    run(s, 1);
+    expect(s.hero.onGround).toBe(false);
+    expect(jump(s)).toBe("swim");
+  });
+
+  it.each(["fish", "jellyfish", "coral"] as const)("sea %s hurts on contact", (kind) => {
+    const s = quietGame();
+    s.level = 3;
+    s.hero.y = 230;
+    s.hero.onGround = false;
+    const hazard = spawn(s, kind, { x: HERO_X + 10 });
+    hazard.y = hazard.baseY = s.hero.y;
+    expect(update(s, 1 / 60)).toContain("hit");
+    expect(s.lives).toBe(2);
+    expect(hazard.alive).toBe(true);
+  });
+
+  it("sea spawning uses fish, jellyfish and coral instead of land enemies", () => {
+    const kinds = [0.1, 0.6, 0.9].map((r) => {
+      const s = createGame("normal", () => r);
+      s.level = 3;
+      s.nextSpawn = 0;
+      update(s, 1 / 60);
+      return s.entities[0]?.kind;
+    });
+    expect(kinds).toEqual(["fish", "jellyfish", "coral"]);
   });
 
   it("progression enters Dragon Castle as Level 5 with a live dragon", () => {
