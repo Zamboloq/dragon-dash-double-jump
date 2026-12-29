@@ -151,6 +151,42 @@ describe("KIAN RUNNER rules", () => {
     expect(jump(s)).toBe("swim");
   });
 
+  it("the diver swims through reef ledges instead of standing on them", () => {
+    const s = quietGame();
+    s.level = 3;
+    const floor = spawn(s, "platform", { x: HERO_X, altitude: 100 });
+    s.hero.y = floor.y - HERO_H - 4;
+    s.hero.vy = 260;
+    s.hero.onGround = false;
+
+    run(s, 8);
+
+    expect(s.hero.y + HERO_H).toBeGreaterThan(floor.y);
+    expect(s.hero.onGround).toBe(false);
+    expect(s.hero.vy).toBeGreaterThan(0);
+    expect(jump(s)).toBe("swim");
+  });
+
+  it("the swimming diver can collect underwater K coins and heart gems", () => {
+    const s = quietGame();
+    s.level = 3;
+    s.hero.y = 230;
+    s.hero.onGround = false;
+    for (const kind of ["coin", "heartGem"] as const) {
+      const item = spawn(s, kind, { x: HERO_X + 10 });
+      item.y = item.baseY = 240;
+    }
+
+    const events = update(s, 1 / 60);
+
+    expect(events).toContain("coin");
+    expect(events).toContain("heart");
+    expect(s.coins).toBe(1);
+    expect(s.bonus).toBe(10);
+    expect(s.lives).toBe(4);
+    expect(s.hero.onGround).toBe(false);
+  });
+
   it.each(["fish", "jellyfish", "coral"] as const)("sea %s hurts on contact", (kind) => {
     const s = quietGame();
     s.level = 3;
