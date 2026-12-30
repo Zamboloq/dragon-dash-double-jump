@@ -9,3 +9,5 @@
 - [x] K coins and K flags
 - [x] Floors with coins and gems on them
 - [ ] Pixel-style flying cats
+
+- [ ] Shared nickname leaderboard: saved runs, replay, and end-to-end checks
